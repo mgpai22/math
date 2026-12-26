@@ -1,0 +1,63 @@
+{
+  "results": [
+    {
+      "id": "excert-lean",
+      "subject": "Linear programming",
+      "keywords": [
+        "exact arithmetic",
+        "Lean 4",
+        "infeasibility",
+        "linear programming",
+        "energy systems"
+      ],
+      "headline": "Two rows out of 16 million make an energy model infeasible.",
+      "question": "What can you prove about a numerical solution when the input itself is inconsistent?",
+      "summary": "In a public energy model, two rows bound the same sum in opposite directions. Their last digits disagree. A short Lean proof rules out every solution as written. A separate proof in 653 modules bounds the cost once the constraints are widened.",
+      "result": "\\varepsilon_{\\min}=5\\times10^{-14}",
+      "formalized": "A contradiction between the two rows for every uniform widening below the threshold, including the original model",
+      "excluded": [
+        "The parser that links Lean terms to the MPS file is outside the kernel.",
+        "Attainment of the minimum widening uses a separate exact witness. The 653-module interval proof uses a larger widening."
+      ],
+      "figure_alt": "The rows contain the same 288 variables. Widening both bounds by half the gap makes their intervals meet.",
+      "lean": "lean/TimesInfeasible.lean",
+      "theorem": "Cert.infeasible",
+      "toolchain": "leanprover/lean4:v4.36.0",
+      "review": "unrefereed",
+      "review_notes": "REVIEW.md",
+      "paper": "paper/paper.pdf",
+      "source": "paper/main.tex",
+      "figure": "figure.svg",
+      "audit": "evidence/check.py"
+    },
+    {
+      "id": "mw-pdhg",
+      "subject": "Numerical optimization",
+      "keywords": [
+        "PDHG",
+        "GPU",
+        "linear programming",
+        "convergence",
+        "Lean 4"
+      ],
+      "headline": "Adjusting step sizes for each coordinate in a GPU linear program.",
+      "question": "Can a solver choose different step sizes for millions of variables without estimating a new matrix norm at each restart?",
+      "summary": "MW-PDHG uses the movement of each coordinate to update its step size. On one A100, cuOpt PDLP took 2.52 times as long in the geometric mean over the 50 models where both solvers reported convergence at 10⁻⁶. A separate check evaluates the returned solutions on all 56 models.",
+      "formalized": "A geometric bound on squared distance to the optimal set per restart epoch in exact arithmetic, assuming bounded cumulative metric change and a length or residual condition after warmup",
+      "excluded": [
+        "The theorem assumes the LP has an optimal pair. It does not establish that the GPU restart triggers meet the hypotheses.",
+        "Floating-point behavior, timing measurements and the benchmark harness are not part of the proof."
+      ],
+      "figure_alt": "Original-model checks at tolerance 10⁻⁶. A pass means that the returned solution met at least one of the two KKT criteria, not just the solver’s own stopping test.",
+      "lean": "lean/MetricPDHG.lean",
+      "theorem": "LP.adaptive_halpern_pdhg_restart_rules",
+      "toolchain": "leanprover/lean4:v4.36.0",
+      "review": "unrefereed",
+      "review_notes": "REVIEW.md",
+      "paper": "paper/paper.pdf",
+      "source": "paper/main.tex",
+      "figure": "figure.svg",
+      "audit": "evidence/check.py"
+    }
+  ]
+}

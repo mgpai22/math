@@ -1,0 +1,11 @@
+__pycache__/
+*.olean
+*.olean.*
+*.ilean
+*.trace
+*.o
+*.a
+/results/mw-pdhg/mw_pdhg/build/
+/results/mw-pdhg/mw_pdhg/mps_to_gpu
+/results/excert-lean/excert/src/excert_core
+/results/excert-lean/excert/verify/bin/

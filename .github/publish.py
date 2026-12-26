@@ -28,7 +28,7 @@ import urllib.request
 
 ROOT = Path(__file__).resolve().parent.parent
 # Site order. A paper id taken by an earlier project gets the later project's name as a prefix.
-PROJECTS = ["odd-polygon-hulls", "groemer-disks", "math-sprint"]
+PROJECTS = ["large-scale-lp", "odd-polygon-hulls", "groemer-disks", "math-sprint"]
 # Catalog fields that groemer-disks names differently from the other two projects.
 RENAME = {
     "groemer-disks": {"source": "problem", "question": "location", "status": "formalized",

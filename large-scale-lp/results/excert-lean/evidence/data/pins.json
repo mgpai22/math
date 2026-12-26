@@ -1,0 +1,34 @@
+{
+ "about": "SHA-256 of the programs and libraries. The sources are distributed separately",
+ "sources": {
+  "verify_primal_mps.cpp": "bfd7c46c628e297b6343f7cfac0b2c7ca500634341cb2effd7e43a502dc2e9ef",
+  "verify_dual_mps.cpp": "91182ce76c1b8eab74bff681ae1ba1fb62a7c1668b868c1078aee3124ef5223a",
+  "verify_lean_binding.py": "1e98658fba887d9f0085ce18a2031dc6173a424ce058cc21090c6da549f67807",
+  "statement_check.py": "712ee04feed34fa811781aa8917bdb2897042644efa033746574e71df8fe0168",
+  "ExcertCore.lean": "cda8350a0ff5c2bdfb3738b61bdb6c3c3e4b70a1cd92033e055faedb2da55ac6",
+  "ExcertShard.lean": "137405c1bc605373ec3a8854ea5c236df087509c2879e00cf9a193f41ffd0dde",
+  "excert_shard.py": "0b2745488ffd638822268496e106355bc53a4ba29fc908dccd152fcf72128141",
+  "verify_shards.py": "8c09320143549e4b66f915923362510e4a3049af13125dbb1e6880a77c55f0fb",
+  "check_shards.py": "b5e9fbcf9cb4040328e0f41cbddbb301652d374f2fd03853cd40f43c2c863850"
+ },
+ "executables": {
+  "verify_primal_mps": "a51350109e94fdb27097efe32ce29d5b84a06695d32245c26f83244201d1e340",
+  "verify_dual_mps": "da7a5431ffa59ad12e8212ac3f546a5169dac1c7b860acbeb957d03441deefe6"
+ },
+ "executables_that_checked_the_archived_certificates": {
+  "verify_primal_mps": "f8315f3ecb6a671ac2f3339cd7e366404dd72734eacfbac580b419cc021e2f4d",
+  "verify_dual_mps": "b008fe32d994f3d8b20a615ad49b02b14b7ab7b10105202f6737da6c982c426d"
+ },
+ "module_ExcertCore": {
+  "sha256": "df63ddd0bbf346cfe27cf16e2af7ffff5604eebc3d57182573b3d66f79887385",
+  "note": "the parts of ExcertCore.lean that a certificate with groups needs, with the lemmas of LPCore.lean, as one module. verify_lean_binding.py pins its text by the digest below",
+  "library_digest": "7aa801d13a1b016ff8ec017519f127366d16cf5759dd4c313d1b7414ed40f730"
+ },
+ "statement_check_pins": {
+  "library_hash": "2598b541599d8b892dce028d9af0318ac4ac190921a3d8c5505cf58c6384919d",
+  "inductive_hash": "5bf0a385d78eac909910ee3365a3ffa9b790fa34303ffbcc6c7cb84170417ce6"
+ },
+ "lean": "4.36.0",
+ "lean_archive_sha256_prefix": "2b7ab1ed",
+ "nanoda": "0.4.17"
+}

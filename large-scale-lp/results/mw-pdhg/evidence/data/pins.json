@@ -1,0 +1,33 @@
+{
+ "about": "SHA-256 of the solver files that were frozen before the A100 campaign. The checksum of mw_pdhg.py is written by every one of the 168 MW-PDHG runs",
+ "frozen_files": {
+  "mw_pdhg.py": "a4e5c0d7c8d8043513d4e47b306a3bd8ba68b6bc41e65605e24a16fa696aa3ff",
+  "mps_to_gpu": "3d5bafcd418236d95bdd880eba1ad2b2b65ecb477bada9ef849e24f25d7da37c",
+  "mps_to_gpu.cpp": "52464b8dab05ac460958dc95cea6fa8753d244c2b6b849bca4b5088ce98157e5",
+  "mps.hpp": "c74f3fcb63fa155ebc285e549a4cd58afd426a99cf7c9e3ca8d1c32a38f6a02c",
+  "part.hpp": "1ce1e2a725c7013dc82da2698eaa7b70b2bf49d03ec45c9d48396bedbc4baaf2",
+  "kkt_check.py": "744587983c713c8614d4099c3ba3b22c58175415d0bdf52019de9092a3271020"
+ },
+ "solver_sha256_in_every_mw_run": "a4e5c0d7c8d8043513d4e47b306a3bd8ba68b6bc41e65605e24a16fa696aa3ff",
+ "mw_options": "--beta 0.75 --kappa 100 --ctl pid --tol 1e-8 --snap, --mode diag|scalar, --prec fp64|mixed",
+ "baseline_options": {
+  "cuopt_pdlp": "--method 1 --presolve -1 --crossover 0",
+  "hpr_pslp": "--presolver pslp",
+  "hpr_default": "--presolver gpu --folding 1",
+  "cupdlpx": "defaults with presolve"
+ },
+ "baseline_versions": {
+  "cuopt": "26.10.1",
+  "cupdlpx": "0.4.1",
+  "hpr": "HPR-LP-C commit 79dbaa3f of the public main branch, that is 0.1.3 with later changes. The published logs used 0.1.4, which was not public"
+ },
+ "hardware": {
+  "gpu": "NVIDIA A100 80GB PCIe (300 W, HBM2e 80 GiB, driver 595.99.02, CUDA 12.8/13.2)",
+  "cpu": "24x AMD EPYC 7V13",
+  "ram_gib": 216,
+  "swap_gib": 0
+ },
+ "source_files_sha256": {
+  "collected A100 results (JSON, 2.3 MB, not included)": "1eb3b6822111e78c585c39b4e9df701dc1f584233f2273795b60fae4e1452659"
+ }
+}

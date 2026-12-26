@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 608 242" role="img" aria-labelledby="title desc">
+  <title id="title">Incompatible bounds on the same sum</title>
+  <desc id="desc">The maximum ends in 7 and the minimum ends in 8, one unit higher in the thirteenth decimal place.</desc>
+  <rect width="608" height="242" rx="8" fill="#f7f6f1"/>
+  <g font-family="system-ui, sans-serif" font-size="16" text-anchor="middle">
+    <g fill="#486083"><text x="148" y="38">Row c4560772 · at most</text><text x="148" y="77" font-family="monospace" font-size="23">78.218183384529<tspan font-weight="bold" fill="#963a1f">7</tspan></text></g>
+    <g fill="#086b65"><text x="460" y="38">Row c8966665 · at least</text><text x="460" y="77" font-family="monospace" font-size="23">78.218183384529<tspan font-weight="bold" fill="#963a1f">8</tspan></text></g>
+    <g stroke-width="3" fill="none" stroke-linejoin="round">
+      <path d="M30 128H235M40 120l-10 8 10 8" stroke="#486083"/>
+      <path d="M373 128H578M568 120l10 8-10 8" stroke="#086b65"/>
+    </g>
+    <circle cx="235" cy="128" r="6" fill="#486083"/><circle cx="373" cy="128" r="6" fill="#086b65"/>
+    <path d="M235 144v24h138v-24" fill="none" stroke="#963a1f" stroke-width="1.5"/>
+    <text x="304" y="206" font-size="18" fill="#963a1f">Gap: 0.0000000000001</text>
+  </g>
+</svg>

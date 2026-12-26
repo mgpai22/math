@@ -1,0 +1,387 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xurl}
+\usepackage{xcolor}
+\usepackage[colorlinks=true,linkcolor=blue!55!black,citecolor=green!45!black,urlcolor=blue!55!black]{hyperref}
+\usepackage{microtype}
+\emergencystretch=2em
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}{Proposition}
+\newtheorem{lemma}{Lemma}
+\newtheorem{remark}{Remark}
+
+\title{Adaptive Diagonal-Metric Primal-Dual Hybrid Gradient for Large-Scale Linear Programming\thanks{This draft has not been peer reviewed. The author used Google Gemini Neon, OpenAI Astra 6.3 and Anthropic Claude Opus 5.6 to help develop the proofs and Lean formalization.}}
+\author{Shishir Pai}
+\date{December 25, 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Large linear programs can couple variables whose natural step sizes differ by orders of magnitude. We study a primal-dual hybrid gradient method (MW-PDHG) that updates diagonal weights from coordinate displacements at restarts. Weighted row and column sums turn those weights into stable steps without a new spectral norm estimate.
+
+For linear programs with an optimal pair, we prove a geometric bound on the squared distance to the optimal set in exact arithmetic. The bound requires bounded cumulative weight variation and a residual or epoch-length condition after warmup. The Lean 4 formalization derives the error bound from Hoffman's inequality; it does not verify the floating-point implementation.
+
+We compare a frozen GPU implementation with other solvers on 56 public linear programs using one NVIDIA A100. At tolerance $10^{-6}$, the geometric mean of the total-time ratio of cuOpt PDLP to FP64 MW-PDHG was $2.52\times$ on the 50 instances where both solvers claimed convergence. Across all 56, the returned solutions passed at least one of two original-model optimality checks on 51 instances for MW-PDHG and 44 for cuOpt PDLP. We report failures, tuning overlap and a same-code scalar comparison separately.
+\end{abstract}
+
+\section{Introduction}
+Large-scale linear programs arising in energy systems, network flow, scheduling, and stochastic optimization routinely contain millions of rows and tens of millions of nonzeros \cite{zittel2026arxiv,mittelmann2026lpfeas}. On extreme-scale models such as the European energy LP \texttt{288\_22\_8} ($16{,}247{,}539 \times 11{,}833{,}217$ with $93{,}254{,}832$ nonzeros, Zenodo Record 18953379 \cite{zittel2026zenodo}, compressed SHA-256 prefix \texttt{01145eb2}), interior-point methods (IPMs) require substantial memory and gain little speedup beyond 10--20 CPU threads; the fastest commercial barrier solver reported in \cite{zittel2026arxiv} requires 2,755 s with 16 threads. First-order primal-dual splitting methods---restarted PDHG (PDLP) \cite{chambolle2011first,applegate2021practical,applegate2023faster}, its GPU implementations \texttt{cuPDLP} \cite{lu2023cupdlp}, \texttt{cuPDLPx} \cite{lu2025cupdlpx}, and NVIDIA \texttt{cuOpt} \cite{nvidia2025cuopt,gams2026gpu}, and the related Halpern Peaceman--Rachford solver \texttt{HPR-LP} \cite{chen2026hprlp,chen2026hprrecent}---avoid sparse Cholesky factorization by relying exclusively on sparse matrix--vector products (SpMV).
+
+A central practical determinant of PDHG convergence speed is the \emph{primal weight} $\omega > 0$, which sets scalar primal and dual step sizes $\tau = \eta / (\omega \|A\|_2)$ and $\sigma = \eta \omega / \|A\|_2$. Adaptive restarts update $\omega$ toward the ratio of dual to primal movement $\|\Delta y\|_2 / \|\Delta x\|_2$ \cite{applegate2021practical}. However, after static equilibration \cite{ruiz2001scaling}, a scalar weight still treats every coordinate uniformly. In heterogeneous LPs, distinct variables and constraints exhibit vastly different local primal-to-dual displacement scales, leaving a global scalar metric poorly balanced across coordinates.
+
+\subsection{Related Work}
+Diagonal preconditioning for PDHG was introduced by Pock and Chambolle \cite{pock2011diagonal} using static row and column norms of $|A|$ (which our Theorem~\ref{thm:coercive} generalizes by a positive coordinatewise change of variables). Restarted Halpern PDHG for LP and its $O(1/k)$ ergodic/fixed-point residual rate were established by Lu and Yang \cite{lu2024halpern} (building on Halpern's iteration \cite{halpern1967fixed}) and engineered with reflection, fixed-point-residual restarts, 10-round Ruiz equilibration \cite{ruiz2001scaling}, and a PID primal-weight controller in \texttt{cuPDLPx} \cite{lu2025cupdlpx}. Our base iteration, restart rule, and scalar weight controller follow \texttt{cuPDLPx} \cite{lu2025cupdlpx,lu2024halpern} closely.
+
+The closest prior work on adaptive diagonal scaling for LP PDHG is Lu and Zhang \cite{lu2025online}, who update diagonal primal and dual preconditioners online via gradient steps every 20 iterations inside \texttt{cuPDLP.jl} and report roughly $10\%$ lower $\mathrm{SGM}_{10}$ iterations on Netlib and MIPLIB relaxations. \texttt{MW-PDHG} differs in three structural ways: (i) coordinate weights $(u,v)$ are updated only at adaptive restarts from smoothed primal-dual displacements rather than online gradient steps; (ii) every weight vector $(u,v) > 0$ maps in closed form to provably stable Pock--Chambolle step sizes without re-estimating $\|A\|_2$ or risking indefiniteness; and (iii) the inner loop uses reflected Halpern iteration rather than standard PDHG. On the GPU SpMV side, our SELL-64 layout follows \cite{kreutzer2014sell} with value-dictionary compression (related to recent encoded-matrix GPU SpMV work for HPR \cite{chen2026hprrecent}); presolving uses safe subsets of PSLP \cite{cederberg2026pslp}.
+
+\paragraph{Contributions.}
+\begin{enumerate}
+  \item \textbf{Adaptive diagonal-metric PDHG with closed-form Pock--Chambolle steps.} Extending \cite{pock2011diagonal}, we parameterize a diagonal primal-dual metric $M(u, v)$ by arbitrary positive coordinate weights $(u, v) > 0$ updated at restarts from smoothed equilibrated displacements, with exact Pock--Chambolle step recomputation costing two $|A|$/$|A|^\top$ products for the steps (four per restart including the scalar $\omega_{\mathrm{target}}$ update). We show that for a known optimal endpoint, the initial Halpern distance bound is minimized when $(u, v)$ is proportional to the equilibrated coordinatewise displacements.
+  \item \textbf{Machine-checked Lean 4.36.0 global convergence theory.} In \texttt{MetricPDHG.lean} (importing only \texttt{Init} and our local \texttt{LPCore.lean}; 189 axiom-checked theorems across the development, zero \texttt{sorry}, zero \texttt{native\_decide}, standard axioms \texttt{propext}, \texttt{Classical.choice}, \texttt{Quot.sound}, verified by \texttt{lean}, \texttt{leanchecker}, Rust \texttt{nanoda}, and \texttt{con-leche --verified}), we prove metric coercivity $(1-\eta)N \le \langle z, Mz\rangle \le (1+\eta)N$ for all $(u, v) > 0$, firm nonexpansiveness of the exact clamped two-sided LP operator, equivalence of fixed points and KKT optima, the $O(1/k)$ reflected Halpern rate, a sharp direct metric-distortion bound $\gamma_t = (r_t - \eta)/(1-\eta)$ across weight updates, Hoffman's error bound via Fourier--Motzkin elimination, uniform sharpness across bounded-variation adaptive weight trajectories, and a geometric rate in distance to the optimal set in exact arithmetic under the epoch-length or residual restart conditions below, plus a $2 \times 1$ counterexample (\texttt{norm\_step\_fails}) proving that reusing a static spectral norm with nonuniform row weights can make $M$ indefinite.
+  \item \textbf{Anchored mixed-precision and matched pure-FP64 GPU engine.} We implement a compact CuPy/NVRTC solver with SELL-64 value-dictionary compression (12 bytes per stored entry across both orientations), anchored FP32 offset updates with automatic FP64 fallback, and a matched pure-FP64 mode (\texttt{--prec fp64}) using the exact same frozen binary and kernels.
+  \item \textbf{Controlled evaluation across 56 public LPs.} After freezing all six solver files by SHA-256, we benchmark \texttt{MW-PDHG} (pure FP64, mixed, and same-code FP64 scalar) against four first-order GPU baselines---NVIDIA \texttt{cuOpt 26.10.1} PDLP (FP64) \cite{nvidia2025cuopt}, \texttt{cuPDLPx 0.4.1} \cite{lu2025cupdlpx}, and \texttt{HPR-LP-C} \cite{chen2026hprlp} (both default GPU-presolve and PSLP modes)---plus NVIDIA \texttt{cuOpt 26.10.1} GPU Barrier (interior-point without crossover) across all 49 public Mittelmann \texttt{LPfeas} LPs \cite{mittelmann2026lpfeas} plus 7 additional large LPs including \texttt{288\_22\_8}, disclosing prototyping overlap, dual-convention KKT checks, timing sensitivity, and failure modes transparently.
+\end{enumerate}
+
+\section{Problem Formulation and KKT Conventions}
+We consider general two-sided linear programs in minimization form:
+\begin{equation}\label{eq:lp}
+  \min_{x \in \mathbb{R}^n}\; P(x) := c^\top x + c_0
+  \quad\text{subject to}\quad
+  r^\ell \le A x \le r^u, \qquad \underline{x} \le x \le \overline{x},
+\end{equation}
+where $A \in \mathbb{R}^{m \times n}$, $r^\ell \in (\mathbb{R} \cup \{-\infty\})^m$, $r^u \in (\mathbb{R} \cup \{+\infty\})^m$, $\underline{x} \in (\mathbb{R} \cup \{-\infty\})^n$, and $\overline{x} \in (\mathbb{R} \cup \{+\infty\})^n$. Maximization problems negate $(c, c_0)$ internally and restore signs on output.
+
+For dual prices $y \in \mathbb{R}^m$ and recomputed reduced costs $s_c = c - A^\top y \in \mathbb{R}^n$, we adopt the sign convention where $y_i > 0$ prices the lower row side $r^\ell_i$ and $y_i < 0$ prices the upper row side $r^u_i$, giving the dual objective
+\begin{equation}\label{eq:dual_obj}
+  D(y) = c_0 + \sum_{y_i > 0,\; r^\ell_i > -\infty} y_i r^\ell_i + \sum_{y_i < 0,\; r^u_i < +\infty} y_i r^u_i
+             + \sum_{s_{c,j} > 0,\; \underline{x}_j > -\infty} s_{c,j} \underline{x}_j + \sum_{s_{c,j} < 0,\; \overline{x}_j < +\infty} s_{c,j} \overline{x}_j.
+\end{equation}
+Any nonzero $y_i$ or $s_{c,j}$ paired with an infinite bound enters the dual residual $(y_\infty, s_{c,\infty})$ rather than $D(y)$. On the original unpresolved MPS model, our independent judge (\texttt{kkt\_check.py}) computes
+\begin{align}
+  \mathrm{pr\_rel} &= \frac{\sqrt{\|\max(0, r^\ell - Ax, Ax - r^u)\|_2^2 + \|\max(0, \underline{x} - x, x - \overline{x})\|_2^2}}{1 + \|b\|_2}, \label{eq:pr_rel} \\
+  \mathrm{du\_rel} &= \frac{\sqrt{\|s_{c,\infty}\|_2^2 + \|y_{\infty}\|_2^2}}{1 + \|c\|_2}, \qquad
+  \mathrm{gap\_rel} = \frac{|P(x) - D(y)|}{1 + |P(x)| + |D(y)|}, \label{eq:du_gap}
+\end{align}
+where $b_i = \max(|r^\ell_i|, |r^u_i|)$ over finite sides. Because \texttt{cuOpt} and \texttt{HPR-LP-C} stop on their own reduced-cost vector $r_c$ (counting $\|c - A^\top y - r_c\|_2$ inside dual residual rather than objective gap), we also evaluate every solver with an alternate reduced-cost judge (\texttt{alt\_check.py}) and report four acceptance rules: \emph{claimed} (solver status), \emph{strict KKT} ($\max(\mathrm{pr\_rel}, \mathrm{du\_rel}, \mathrm{gap\_rel}) \le \mathrm{tol}$), \emph{either KKT} (strict or reduced-cost convention $\le \mathrm{tol}$), and \emph{primal-only} ($\mathrm{pr\_rel} \le \mathrm{tol}$ and $|P(x) - P^*| \le \mathrm{tol}(1 + 2|P^*|)$ against a reference optimum $P^*$).
+
+\section{Adaptive Diagonal-Metric PDHG}
+\subsection{Closed-Form Provably Stable Step Sizes}
+Let $d_r \in \mathbb{R}_{>0}^m$ and $d_c \in \mathbb{R}_{>0}^n$ be static Ruiz equilibration factors \cite{ruiz2001scaling} (10 rounds, $\ell_\infty$ norm; $1$ on empty rows/columns), and define the nonnegative equilibrated matrix $(B_0)_{ij} = |A_{ij}| d_{r,i} d_{c,j}$ with column sums $c_{1,j} = (B_0^\top \mathbf{1})_j$ and row sums $r_{1,i} = (B_0 \mathbf{1})_i$. Given arbitrary positive weight vectors $u \in \mathbb{R}_{>0}^n$, $v \in \mathbb{R}_{>0}^m$, and stability factor $\eta \in (0, 1)$ ($\eta = 0.998$), we set the coordinate step sizes on nonempty columns and rows by
+\begin{equation}\label{eq:step_rule}
+  \tau_j = \frac{\eta\, d_{c,j}\, u_j}{\bigl(|A|^\top (d_r \odot v)\bigr)_j}, \qquad
+  \sigma_i = \frac{\eta\, d_{r,i}\, v_i}{\bigl(|A|\, (d_c \odot u)\bigr)_i}.
+\end{equation}
+On empty columns or rows, the GPU solver sets $\tau_j = \eta d_{c,j}^2 u_j$ and $\sigma_i = \eta d_{r,i}^2 v_i$ (while the Lean helper \texttt{stepOf} sets step $1$; both satisfy Theorem~\ref{thm:coercive} since empty rows and columns do not enter $y^\top A x$). Setting $u = \mathbf{1}, v = \omega \mathbf{1}$ recovers scalar-weighted Pock--Chambolle PDHG \cite{pock2011diagonal}.
+
+\begin{theorem}[Pock--Chambolle Diagonal Metric Coercivity \cite{pock2011diagonal}]\label{thm:coercive}
+For every $A \in \mathbb{R}^{m \times n}$, positive equilibration factors $(d_r, d_c)$, arbitrary positive weights $(u, v) > 0$, and $\eta \in (0,1)$, the step sizes \eqref{eq:step_rule} (with any positive steps on empty rows/columns) satisfy $\|\Sigma^{1/2} A T^{1/2}\|_2 \le \eta$, where $T = \mathrm{diag}(\tau)$ and $\Sigma = \mathrm{diag}(\sigma)$. Consequently, the symmetric PDHG metric
+\begin{equation}\label{eq:metric}
+  M = \begin{pmatrix} T^{-1} & A^\top \\ A & \Sigma^{-1} \end{pmatrix}
+\end{equation}
+is strictly positive definite and satisfies $(1-\eta)\bigl(\|x\|_{T^{-1}}^2 + \|y\|_{\Sigma^{-1}}^2\bigr) \le \langle z, M z\rangle \le (1+\eta)\bigl(\|x\|_{T^{-1}}^2 + \|y\|_{\Sigma^{-1}}^2\bigr)$ for all $z = (x, y) \in \mathbb{R}^{n+m}$.
+\end{theorem}
+\begin{proof}
+Setting $p_{ij} = (d_{r,i} v_i)/(d_{c,j} u_j) > 0$ in Young's inequality $2|y_i A_{ij} x_j| \le |A_{ij}|(p_{ij} x_j^2 + y_i^2 / p_{ij})$ and summing over $(i,j)$ yields
+\begin{align*}
+  2|y^\top A x|
+  &\le \sum_{j:\, (|A|^\top (d_r \odot v))_j > 0} \frac{(|A|^\top (d_r \odot v))_j}{d_{c,j} u_j} x_j^2
+     + \sum_{i:\, (|A|(d_c \odot u))_i > 0} \frac{(|A|(d_c \odot u))_i}{d_{r,i} v_i} y_i^2 \\
+  &\le \eta \bigl(\|x\|_{T^{-1}}^2 + \|y\|_{\Sigma^{-1}}^2\bigr),
+\end{align*}
+which directly implies both $\|\Sigma^{1/2} A T^{1/2}\|_2 \le \eta$ and the coercivity bounds.
+\end{proof}
+\noindent Note that in our Lean formalization \texttt{MetricPDHG.lean}, the saddle-point form uses $+y^\top A x$ rather than $-y^\top A x$, flipping the sign of $A$ in $M$; the two conventions are isomorphic under $y \mapsto -y$.
+
+\subsection{Bound-Minimizing Weights for a Known Solution}
+For fixed weights $(u,v)$, the reflected Halpern iteration $z_{k+1} = \frac{k+1}{k+2}(2 \mathcal{T}_{\mathrm{PDHG}}(z_k) - z_k) + \frac{1}{k+2} z_0$ \cite{lu2024halpern} obeys $(k+1)^2 \|z_k - \mathcal{T}_{\mathrm{PDHG}}(z_k)\|_M^2 \le \|z_0 - z^*\|_M^2 \le (1+\eta) F(u,v)$, where
+\begin{equation}\label{eq:dist_bound}
+  \eta F(u, v) = \sum_{j=1}^n \frac{(B_0^\top v)_j}{u_j} X_j^2 + \sum_{i=1}^m \frac{(B_0 u)_i}{v_i} Y_i^2,
+\end{equation}
+with equilibrated distances $X_j = |x^*_j - x_{0,j}|/d_{c,j}$ and $Y_i = |y^*_i - y_{0,i}|/d_{r,i}$. Minimizing \eqref{eq:dist_bound} in closed form over three weight families gives:
+\begin{itemize}
+  \item \textbf{Scalar ($u=\mathbf{1},\; v=\omega\mathbf{1}$):} $\eta F^*_{\mathrm{scalar}} = 2\sqrt{(\sum_j c_{1,j} X_j^2)(\sum_i r_{1,i} Y_i^2)}$.
+  \item \textbf{Row-block ($u=\mathbf{1}$, $v$ constant on each of $K$ row communities):} $\eta F^*_{\mathrm{block}} = 2 \sum_{k=1}^K \sqrt{(\sum_{i\in k} r_{1,i} Y_i^2)(\sum_{j} (B_0^\top \mathbf{1}_k)_j X_j^2)}$.
+  \item \textbf{Full diagonal ($(u,v) > 0$):} if $X, Y > 0$, minimized at $(u, v) = t(X, Y)$ for any $t > 0$ (unique up to positive scaling on each connected component of $B_0$); otherwise the value is an infimum, yielding $\eta F^*_{\mathrm{diag}} = 2 Y^\top B_0 X \le \eta F^*_{\mathrm{block}} \le \eta F^*_{\mathrm{scalar}}$.
+\end{itemize}
+Because $F$ is a squared, metric-dependent norm, residuals in different metrics are not directly comparable, and the ratio $\chi = F^*_{\mathrm{scalar}} / F^*$ bounds the potential iteration factor only by $\sqrt{\chi}$ using a known optimal endpoint $(x^*, y^*)$ rather than predicting empirical speedup. Nevertheless, as a structural diagnostic on the raw \texttt{288\_22\_8} LP from a cold start, $\chi$ is only $2.05$ ($\sqrt{\chi} = 1.43$) for its 22 domain regions and $2.08$ ($\sqrt{\chi} = 1.44$) for automatic graph communities, versus $593.7$ ($\sqrt{\chi} = 24.4$) for full diagonal weights, motivating coordinatewise rather than blockwise metric adaptation.
+
+\subsection{Restart Rule, Smoothed Coordinate Shapes, and Implementation Details}
+Our base iteration, restart test, and scalar weight controller follow \texttt{cuPDLPx} \cite{lu2025cupdlpx,lu2024halpern}; our modification is the diagonal metric $(u, v)$ and its restart update. At each inner step $k$, the clamped two-sided operator $\mathcal{T}_{\mathrm{PDHG}}(x,y) = (\hat{x}, \hat{y})$ performs
+\begin{equation}\label{eq:pdhg_op}
+  \hat{x} = \mathrm{clip}\bigl(x - \tau \odot (c - A^\top y),\, \underline{x},\, \overline{x}\bigr), \quad
+  a = A(2\hat{x} - x) - y \oslash \sigma, \quad
+  \hat{y} = \sigma \odot \bigl(\mathrm{clip}(a, r^\ell, r^u) - a\bigr),
+\end{equation}
+followed by the reflected Halpern update $z_{k+1} = \frac{k+1}{k+2}(2\hat{z}_k - z_k) + \frac{1}{k+2} z_0$. The exact squared metric fixed-point residual is
+\begin{equation}\label{eq:fp_res}
+  \rho^2 = \|\hat{x} - x\|_{T^{-1}}^2 + \|\hat{y} - y\|_{\Sigma^{-1}}^2 + 2 (\hat{y} - y)^\top A (\hat{x} - x).
+\end{equation}
+The cross-term sign in \eqref{eq:fp_res} is \emph{plus}, matching \eqref{eq:metric}. Using a minus sign still gives a positive-definite quadratic form ($M_- = \mathrm{diag}(I,-I)\,M\,\mathrm{diag}(I,-I) \succ 0$, also verified in \texttt{stable\_neg}), but $\mathcal{T}_{\mathrm{PDHG}}$ is \emph{not} firmly nonexpansive in $M_-$ (in our prototype, the linear step had squared operator norm $1.000$ in $M$ versus $11$--$43$ in $M_-$, with the cross term reaching $96\%$ of the diagonal norm on \texttt{cont1}), so a minus-sign residual violates the Halpern bound and can mis-trigger restarts.
+
+\paragraph{Restart and weight-update schedule.}
+The baseline fixed-point residual $\rho_{\mathrm{first}}$ is measured at inner step $k = 1$ of each restart epoch. Every $100$ iterations (with $k > 1$), a restart triggers if $\rho \le 0.2 \rho_{\mathrm{first}}$, or if $\rho \le 0.8 \rho_{\mathrm{first}}$ with $\rho > \rho_{\mathrm{prev}}$ (rising residual; \texttt{cuPDLPx} v5 uses $0.5$), or if $k \ge \max(100,\, 0.36\,\mathrm{it})$ (plus $k \ge 20{,}000$ in mixed precision to bound FP32 drift). Inner KKT residuals are checked on restart, termination, $\mathrm{it} = 1$, or whenever $\mathrm{it} - \mathrm{it}_{\mathrm{seen}} \ge \max(100,\, 0.05\,\mathrm{it})$, normalizing by $1 + \min(\|b_{\mathrm{red}}\|_2, \|b_{\mathrm{orig}}\|_2)$ and $1 + \min(\|c_{\mathrm{red}}\|_2, \|c_{\mathrm{orig}}\|_2)$.
+
+At 1-based restart $t \ge 1$ moving from anchor $z_0$ to $\hat{z}$, equilibrated displacements $X_j = |\hat{x}_j - x_{0,j}|/d_{c,j}$ and $Y_i = |\hat{y}_i - y_{0,i}|/d_{r,i}$ are normalized by the $c_1$- and $r_1$-weighted means $\bar{m}_x = \max\bigl((\sum_j c_{1,j} X_j^2)/(\sum_j c_{1,j}),\, 10^{-300}\bigr)$ and $\bar{m}_y = \max\bigl((\sum_i r_{1,i} Y_i^2)/(\sum_i r_{1,i}),\, 10^{-300}\bigr)$ and update smoothed relative energies ($g = 0.7$, $g = 0$ on $t = 1$):
+\begin{align}\label{eq:shape_update}
+  E_j &\leftarrow g E_j + (1-g) \frac{X_j^2}{\bar{m}_x}, &
+  u_j &= \mathrm{clip}\bigl(E_j^{\beta/2},\, \kappa^{-1},\, \kappa\bigr), \nonumber\\
+  G_i &\leftarrow g G_i + (1-g) \frac{Y_i^2}{\bar{m}_y}, &
+  s_i &= \mathrm{clip}\bigl(G_i^{\beta/2},\, \kappa^{-1},\, \kappa\bigr),
+\end{align}
+with frozen defaults $\beta = 0.75$ and $\kappa = 100$. Using two additional $|A|$/$|A|^\top$ products with $(u, s)$, the exact scalar minimizer of \eqref{eq:dist_bound} is $\omega_{\mathrm{target}} = \sqrt{\sum_i (B_0 u)_i Y_i^2 / s_i} \big/ \sqrt{\sum_j (B_0^\top s)_j X_j^2 / u_j}$. Initializing $\omega_{\mathrm{start}} = \sqrt{\sum_j (c_j d_{c,j})^2 / c_{1,j}} \big/ \sqrt{\sum_i (b_i d_{r,i})^2 / r_{1,i}}$ (or $1$ if either norm vanishes), a leaky PI controller (CLI flag \texttt{--ctl pid}, zero derivative gain) updates $e = \log\omega_{\mathrm{target}} - \log\omega$, $e_s \leftarrow 0.3 e_s + e$, $\Delta\log\omega = 0.99 e + 0.01 e_s$ (skipped if either numerator or denominator $\le 10^{-32}$), clamps $\omega \in [10^{-5}, 10^5]\omega_{\mathrm{start}}$, and sets $v_i = \omega s_i$. For restarts $t \ge 51$, per-restart log increments on $(u, s, \omega)$ are capped by $3/(t - 50)^{1.5}$ to guarantee summability, and \eqref{eq:step_rule} recomputes $(\tau, \sigma)$ in FP64.
+
+Figure~\ref{alg:mw_pdhg} summarizes the frozen algorithm (Appendices~\ref{app:per_instance}--\ref{app:mittelmann_crosscheck} report all 56 per-instance A100 results, hyperparameter sensitivity, and published B200 comparisons).
+\input{alg1_generated}
+
+\section{Formal Verification in Lean 4.36.0}
+All algebraic, fixed-weight, and adaptive-metric global convergence results are formalized in \texttt{lean/MetricPDHG.lean} (189 axiom checks across the development, Lean 4.36.0 \cite{demoura2021lean4}, importing only \texttt{Init} and our local \texttt{LPCore.lean}; zero \texttt{sorry}, zero \texttt{native\_decide}, axioms \texttt{propext}, \texttt{Classical.choice}, \texttt{Quot.sound}, verified by \texttt{lean}, \texttt{leanchecker}, Rust \texttt{nanoda} \cite{nanoda2026}, and \texttt{con-leche --verified} \cite{breitner2026conleche} across 5,506 declarations):
+\begin{itemize}
+  \item \texttt{weighted\_\allowbreak cauchy\_\allowbreak schwarz}, \texttt{coercive}, and \texttt{positive\_\allowbreak definite} hold over any ordered ring (including $\mathbb{Z}$, without division), while \texttt{multi\_\allowbreak weight\_\allowbreak bound}, \texttt{every\_\allowbreak positive\_\allowbreak weight}, and \texttt{induced\_\allowbreak weight\_\allowbreak stable} prove Theorem~\ref{thm:coercive} for arbitrary finite LPs over any ordered field.
+  \item \texttt{norm\_step\_fails}: explicit $2 \times 1$ counterexample proving that reusing a static spectral norm with \emph{nonuniform} row weights $(100, 1)$ and averaged column weights can make $M$ indefinite (scalar primal-weight updates satisfy $\tau\sigma\|A\|_2^2 = \eta^2$ identically and are unaffected).
+  \item \texttt{LP.pdhg\_firm}, \texttt{LP.optimal\_of\_fixed}, \texttt{LP.fixed\_of\_optimal}, \texttt{LP.fixed\_set\_invariant}: prove firm nonexpansiveness of the exact clamped two-sided operator \eqref{eq:pdhg_op} in $M$ and invariance of the optimal fixed-point set across all positive step pairs $(\tau, \sigma)$.
+  \item \texttt{Metric.halpern\_rate} and \texttt{LP.halpern\_pdhg\_rate}: prove $(k+1)^2 \|z_k - \mathcal{T}_{\mathrm{PDHG}}(z_k)\|_M^2 \le \|z_0 - w\|_M^2$ for every optimal pair $w$ and fixed stable metric $M$.
+\end{itemize}
+
+\paragraph{Global linear convergence with adaptive weights.}
+Consider exact arithmetic and an LP with an optimal pair $w_0$. Fix the initial positive weights and an upper bound on the initial squared distance to $w_0$. If one update changes each $w_x$ by a factor in $[r_x^{-1}, r_x]$ and each $w_y$ by a factor in $[r_y^{-1}, r_y]$ (in our frozen solver, per-restart log caps $\delta$ on $u$, $s$, and $\omega$ separately allow $w_x$ to move by $e^\delta$, $w_y = \omega s$ by up to $e^{2\delta}$, and steps by up to $e^{3\delta}$), the exact Pock--Chambolle steps change by at most $r = r_x r_y$ (\texttt{step\_ratio\_of\_weight\_ratio}), and the metric satisfies the sharp direct distortion bound
+\begin{equation}\label{eq:distortion}
+  \|z\|_{M_{t+1}}^2 \le \gamma_t \|z\|_{M_t}^2, \qquad
+  \gamma_t = \frac{r_t - \eta}{1 - \eta} = 1 + \frac{r_t - 1}{1 - \eta}
+\end{equation}
+(\texttt{metric\_change\_direct} and \texttt{weight\_distortion}; the constant is attained with equality by a $1\times 1$ witness in \texttt{metric\_change\_direct\_sharp}). Unlike the naive factor $r_t(1+\eta)/(1-\eta)$ obtained from two applications of coercivity (which stays $\ge 999$ at $\eta = 0.998$ even when weights do not move), $\gamma_t \to 1$ as the weights settle. Whenever cumulative weight variation satisfies $\prod_{s<t} r_s \le P$ for all $t$, then $\prod_{s<t} \gamma_s \le C := P^N$ for any integer $N \ge 1/(1-\eta)$ (\texttt{prodTo\_distortion\_le\_pow}). Over $\mathbb{R}$, our frozen summable cap $3/(t-50)^{1.5}$ on each logarithm for $t \ge 51$ meets this hypothesis (\texttt{capped\_schedule} with $c=3$, bounding $\prod r_s \le \mathrm{free}^{t_0}\exp(9c)$).
+
+Crucially, we \emph{prove} the sharpness condition rather than assuming it: from a machine-checked Hoffman error bound proved by Fourier--Motzkin elimination (\texttt{hoffman}), the clamped two-sided PDHG operator of every LP admitting an optimal pair satisfies
+\[
+  \min_{w \in \mathcal{Z}^\star} \|z - w\|_{M_t}^2 \le \kappa \|z - \mathcal{T}_t z\|_{M_t}^2
+\]
+on every bounded set, with a single constant $\kappa$ uniform over all adaptive weight trajectories of total variation at most $P$ (\texttt{LP.error\_bound}, \texttt{LP.pdhg\_sharp}, \texttt{LP.weight\_run\_sharp}). Here $\kappa$ is an error-bound constant, not the weight clip in Section~3. Write $z_t$ for the restart anchor and $n_t$ for the last inner index, starting at zero. Choose $0<\rho<1$. If $\kappa \le \rho(n_t + 1)^2$ for all epochs $t \ge t_0$, then for every $m \ge 0$ there exists an optimal pair $w \in \mathcal{Z}^\star$ such that
+\begin{equation}\label{eq:adaptive_rate}
+  \|z_{t_0+m} - w\|_{M_{t_0+m}}^2 \le \rho^m\, C\, \|z_0 - w_0\|_{M_0}^2
+\end{equation}
+This is \texttt{LP.adaptive\_halpern\_pdhg\_global}; the initial metric incurs $C^2$ instead of $C$. The comparison point $w$ can depend on $m$. For the mixed restart rule, let $R_t(z)=\|z-\mathcal T_t z\|_{M_t}^2$. Each epoch after warmup must meet the length condition above or satisfy $R_t(z_{t,n_t})\le\rho R_t(z_t)$ at its final inner iterate. Then \texttt{LP.adaptive\_halpern\_pdhg\_restart\_rules} bounds $R_{t_0+m}(z_{t_0+m})$ by $\rho^m C^4\|z_0-w_0\|_{M_0}^2$ and the squared distance to the optimal set by $\kappa$ times this bound. The length condition suffices for the residual test.
+
+\begin{remark}[Scope of Formalization]
+The Lean theorems hold in exact arithmetic over ordered fields (the $m^{-1.5}$ schedule lemma \texttt{capped\_schedule} assumes exponential and square-root operations as on $\mathbb{R}$, which \texttt{Init} does not instantiate). The sharpness constant $\kappa$ exists without a closed form and $C = P^N$ is worst-case ($N = 500$ for $\eta = 0.998$). The theorem therefore gives a geometric rate per epoch but no practical iteration count. To apply the mixed rule one must compare against the residual at the anchor. The implementation instead compares with the first block check and can also restart on an iteration schedule or a mixed-precision cap. We have not proved that these triggers enforce the theorem's hypotheses. Floating-point rounding and empty-row step defaults are outside the proof.
+\end{remark}
+
+\section{GPU Engine Architecture}
+CPU preprocessing (\texttt{mps\_to\_gpu}) performs multi-threaded MPS parsing (14.7 s on \texttt{288\_22\_8} on the A100 host; 16 s vs 159 s for HiGHS 1.16.1 \cite{huangfu2018highs} on a 20-core workstation), safe PSLP presolve \cite{cederberg2026pslp} (disabling \texttt{primal\_\allowbreak propagation}, \texttt{finite\_\allowbreak bound\_\allowbreak tightening}, and \texttt{lp\_\allowbreak fold} so postsolved dual prices remain valid), 10-round Ruiz equilibration, and binary \texttt{.mwg} serialization. Long rows and columns ($>64$ nonzeros) are segmented into 64-entry chunks, adding a second reduction level when a row or column exceeds 64 segments ($>4{,}096$ nonzeros). Matrices with $< 2^{20}$ distinct signed values, $< 2^{28}$ rows/columns, and $<25\%$ padding use a SELL-64 \cite{kreutzer2014sell} value-dictionary layout (12 bytes per stored padded entry across $A$ and $A^\top$, up to 15 bytes/nonzero plus the dictionary); otherwise CSR is used (24 bytes/nonzero in FP64, or 32 bytes/nonzero in mixed precision due to resident FP32 and FP64 value arrays).
+
+The GPU engine (\texttt{mw\_pdhg.py}) runs both \texttt{--prec fp64} and \texttt{--prec mixed} from the exact same frozen code. In mixed precision, inner iterates track FP32 offsets $(\Delta x, \Delta y) = (x - x_0, y - y_0)$ from an FP64 anchor $(x_0, y_0)$ refreshed at every restart, while KKT checks and step sums run in FP64 with downward \texttt{nextafter} rounding into FP32. Automatic FP64 fallback triggers if any FP32 step leaves $(10^{-30}, 10^{30})$ or if across a 10-restart window the best KKT error sits below $10^{-3}$ and shrinks by less than $2\times$ while $\rho_{\mathrm{first}}$ shrinks by more than $2\times$.
+
+\section{Experimental Evaluation}
+
+\subsection{Protocol, Hardware, and Benchmark Split Disclosure}
+All six solver files were frozen by SHA-256 prior to the A100 campaign, verified unchanged before and after each campaign (with the SHA-256 of \texttt{mw\_pdhg.py} logged in every run). Hyperparameters ($\beta=0.75, \kappa=100, g=0.7$, PI controller) were selected on \textbf{7 seen LPs} (\texttt{288\_22\_8}, \texttt{irish-electricity}, \texttt{stormG2\_1000}, \texttt{fome13}, \texttt{nug20}, \texttt{woodlands09}, \texttt{savsched1}); across the 5 smaller seen LPs (geometric mean over \texttt{--check} values 80, 100 and 125), $\beta \in \{0.5, 0.75, 1.0\}$ and $\kappa \in \{100, 10^3, 10^4\}$ all gave $2{,}903$--$3{,}789$ iterations to $10^{-6}$ ($4{,}812$--$6{,}355$ to $10^{-8}$) vs $10{,}090$ ($17{,}420$) for \texttt{scalar}, with $\beta=0.75, \kappa=100$ giving $20{,}800$ / $40{,}000$ iterations on \texttt{288\_22\_8}.
+
+\paragraph{Benchmark sets and full prototyping disclosure.}
+We evaluate \textbf{56 public LPs}: all \textbf{49 public Mittelmann \texttt{LPfeas} instances} \cite{mittelmann2026lpfeas} plus 7 additional large LPs (\texttt{288\_22\_8}, \texttt{cont1\_l}, \texttt{netlarge1}, \texttt{netlarge6}, \texttt{rail2586}, \texttt{nug20}, \texttt{chromaticindex1024-7}). Excluding the 7 seen LPs leaves \textbf{49 post-grid held-out LPs} (overlapping \texttt{LPfeas} 49 on 44 LPs), comprising 12 initial held-out LPs and \textbf{37 additional \texttt{LPfeas} LPs}. Before the final GPU grid search, an earlier CPU prototype evaluated 8 of those 37 LPs (\texttt{qap15}, \texttt{nug08-3rd}, \texttt{cont1}, \texttt{supportcase10}, \texttt{ex10}, \texttt{datt256\_lp}, \texttt{rmine15}, \texttt{graph40-40}) to narrow candidate ranges and select the PI controller, and 2 others (\texttt{physiciansched3-3}, \texttt{neos3}) were used while testing the graph partitioner. To ensure zero leakage, we therefore report BOTH the post-grid splits (\emph{Held-out 49}, \emph{New 37}) AND the \textbf{strictly unseen zero-contact subsets} excluding all 10 prototype/partitioner LPs (\textbf{Clean held-out 39} and \textbf{Clean new 27}). Three independent readers agreed entry-for-entry on all 37 additional LPs.
+
+\paragraph{Hardware, timing accounting, and solver matrix.}
+All primary runs executed sequentially on one NVIDIA A100 80GB PCIe node (300 W, 80 GiB HBM2e, 24-core AMD EPYC 7V13, 216 GiB RAM, 0 GiB swap, CUDA 12.8/13.2; median SM clock 1,410 MHz, max temp 80$^\circ$C, max \texttt{MW-PDHG} VRAM 10.22 GiB, zero host or GPU OOMs across all \textbf{548 runs}: $56 \times 3 = 168$ \texttt{MW-PDHG} runs recording both $10^{-6}$ and $10^{-8}$ snapshots via \texttt{--tol 1e-8 --snap} with snapshot I/O subtracted, $56$ \texttt{HPR default} runs at $10^{-6}$ only, and $168 + 156$ runs for \texttt{cuOpt}, \texttt{cuPDLPx}, and \texttt{HPR PSLP}, skipping $10^{-8}$ when $10^{-6}$ was not claimed). We compare seven configurations across \textbf{four solvers}: frozen \texttt{MW-PDHG} (\texttt{diag} FP64, \texttt{diag} mixed, \texttt{scalar} FP64), NVIDIA \texttt{cuOpt 26.10.1} PDLP (FP64, PSLP presolve), \texttt{cuPDLPx 0.4.1}, and \texttt{HPR-LP-C} (GitHub commit \texttt{79dbaa3f}, compiled for \texttt{sm\_80}) in both default GPU-presolve (\texttt{HPR default}) and PSLP-presolve (\texttt{HPR PSLP}) modes. Because \texttt{HPR default}'s GPU presolver failed dual postsolve on 37/48 claims at $10^{-6}$, $10^{-8}$ evaluated \texttt{HPR PSLP} only.
+
+Time limits are $T_{\mathrm{cap}} = 300\text{ s}$ ($<5\text{M}$ nnz) and $600\text{ s}$ ($\ge 5\text{M}$ nnz; applied to the solve loop for \texttt{MW-PDHG}); unsolved LPs count as $T_{\mathrm{cap}}$ in the shifted geometric mean
+\begin{equation}\label{eq:sgm10}
+  \mathrm{SGM}_{10}(t_1,\dots,t_N) = \exp\!\left(\frac{1}{N}\sum_{i=1}^N \ln(t_i + 10)\right) - 10.
+\end{equation}
+Total time covers presolve, setup, solve, and postsolve excluding MPS read. Because \texttt{mps\_to\_gpu post} currently re-reads and re-presolves the MPS file, our primary total time charges $\max(0,\, t_{\mathrm{post}} - (t_{\mathrm{read}} + t_{\mathrm{presolve}} + t_{\mathrm{hash}}))$ (which clips to $0.0\text{ s}$ on 11 LPs). Charging the second presolve as a conservative sensitivity check shifts \texttt{LPfeas} 49 FP64 $\mathrm{SGM}_{10}$ at $10^{-6}$ from $9.80\text{ s}$ to $10.29\text{ s}$, pairwise \texttt{cuOpt}/\texttt{MW} total speedup from $2.52\times$ to $2.30\times$ (50 LPs), \texttt{288\_22\_8} from $60.2\text{ s}$ to $64.9\text{ s}$, and Held-out 49 W--L--N vs \texttt{cuOpt} from 38--8--3 to 35--11--3.
+
+\paragraph{External cross-checks.}
+Mittelmann's published B200 logs \cite{mittelmann2026lpfeas} use different solver versions (\texttt{cuPDLPx 0.3.0}, \texttt{HPR-LP-C 0.1.4}). Across shared solved LPs at $10^{-6}$, our A100 iteration counts match the published counts exactly on 14/46 LPs for \texttt{cuPDLPx} (e.g., \texttt{qap15}: 10,600; \texttt{nug08-3rd}: 1,200) and 8/48 LPs for \texttt{HPR default} (e.g., \texttt{qap15}: 8,800; \texttt{Dual2\_5000}: 8,850), while differing by $>1.5\times$ on 21 and 15 LPs (e.g., \texttt{physiciansched3-3}, \texttt{s100}, \texttt{Linf\_520c}, \texttt{cont11}), with the causes not isolated. An earlier sweep on an RTX 3080 Ti laptop GPU (16 GiB VRAM, 5.8 GiB RAM) gave identical \texttt{MW-PDHG} diagonal iteration counts, though ranking by claim changed (\texttt{MW mixed} led on the laptop at 14.7 s vs \texttt{HPR default} 15.7 s, whereas \texttt{HPR default} leads by claim on A100 at 8.28 s and \texttt{cuOpt}/\texttt{cuPDLPx} swapped). On that laptop sweep, an exact GMP audit of 72 stored \texttt{MW-PDHG} points across 25 LPs agreed with \texttt{kkt\_check.py} on 144/144 verdicts.
+
+\subsection{Isolating the Diagonal Metric from FP32 Precision}
+Across all \textbf{50 LPs with claims from both solvers} at $10^{-6}$ (including \texttt{Linf\_520c}, where \texttt{MW} is $50\times$ slower, \texttt{dlr2}, \texttt{Dual2\_5000}, and \texttt{s82}), pure-FP64 \texttt{MW-PDHG} is \textbf{$2.52\times$ faster in total time} (median $2.12\times$), \textbf{$4.27\times$ faster in the solve loop}, and uses \textbf{$3.33\times$ fewer iterations} than \texttt{cuOpt 26.10.1} PDLP (mixed precision: $3.01\times$ / $5.90\times$ / $3.59\times$ across 49 LPs). At $10^{-8}$ across \textbf{44 LPs with both claims}, pure-FP64 \texttt{MW-PDHG} is \textbf{$3.08\times$ faster in total time} ($5.41\times$ loop, $4.48\times$ iterations; mixed: $3.51\times$ / $6.91\times$ / $4.50\times$ across 43 LPs). On the strictly unseen subsets, pairwise matched-FP64 speedup over \texttt{cuOpt} is even larger: \textbf{$3.47\times$ total / $5.32\times$ loop / $4.25\times$ iterations} on Clean held-out 39 ($n=35$, $10^{-6}$) and \textbf{$4.57\times$ / $7.21\times$ / $6.06\times$} at $10^{-8}$ ($n=29$), and \textbf{$3.17\times$ / $4.91\times$ / $4.13\times$} on Clean new 27 ($n=24$, $10^{-6}$; \textbf{$4.48\times$ / $7.35\times$ / $6.39\times$} at $10^{-8}$, $n=19$).
+
+To separate the diagonal metric from FP32 arithmetic algebraically, on the four-way intersection solved by \texttt{cuOpt}, \texttt{scalar64}, \texttt{diag64}, and \texttt{mixed} ($n=46$ at $10^{-6}$, $n=41$ at $10^{-8}$), geometric-mean ratios factor identically:
+\begin{equation}\label{eq:decomp}
+  \mathrm{GM}\!\left(\frac{\text{cuOpt}}{\text{mixed}}\right)
+  = \mathrm{GM}\!\left(\frac{\text{cuOpt}}{\text{scalar64}}\right)
+  \times \mathrm{GM}\!\left(\frac{\text{scalar64}}{\text{diag64}}\right)
+  \times \mathrm{GM}\!\left(\frac{\text{diag64}}{\text{mixed}}\right).
+\end{equation}
+Table~\ref{tab:fp64_decomp} and Figure~\ref{fig:decomp} report every factor across all splits, including the strictly unseen 27-LP subset.
+
+\begin{table}[t]
+\centering
+\caption{Exact three-factor geometric-mean speedup decomposition \eqref{eq:decomp} on NVIDIA A100 80GB across the four-way intersection solved by all four variants (needed for exact factorization; pairwise \texttt{cuOpt}/\texttt{diag64} ratios are reported in the text). Values $>1$ favor the target on the right.}
+\label{tab:fp64_decomp}
+\footnotesize
+\setlength{\tabcolsep}{3.6pt}
+\begin{tabular}{@{}lllrrrrr@{}}
+\toprule
+Group ($n_4$) & Tol & Metric & \shortstack{\texttt{cuOpt}$\to$\\\texttt{scalar64}} & \shortstack{$\times$\;\texttt{scalar64}$\to$\\\texttt{diag64} (\textbf{metric})} & \shortstack{$\times$\;\texttt{diag64}$\to$\\\texttt{mixed} (FP32)} & \shortstack{\texttt{cuOpt}$\to$\\\texttt{diag64} (FP64)} & \shortstack{$=$\;\texttt{cuOpt}$\to$\\\texttt{mixed}} \\
+\midrule
+All 56 (46) & $10^{-6}$ & iterations & 0.54 & \textbf{6.93} & 0.98 & \textbf{3.76} & 3.70 \\
+All 56 (46) & $10^{-6}$ & solve loop & 0.71 & \textbf{6.74} & 1.25 & \textbf{4.80} & 6.01 \\
+All 56 (46) & $10^{-6}$ & total time & 0.69 & \textbf{3.97} & 1.10 & \textbf{2.75} & 3.02 \\
+\midrule
+Held-out 49 (41) & $10^{-6}$ & iterations & 0.54 & \textbf{7.55} & 0.98 & \textbf{4.04} & 3.97 \\
+Held-out 49 (41) & $10^{-6}$ & solve loop & 0.69 & \textbf{7.37} & 1.26 & \textbf{5.11} & 6.42 \\
+Held-out 49 (41) & $10^{-6}$ & total time & 0.68 & \textbf{4.41} & 1.11 & \textbf{2.99} & 3.32 \\
+\midrule
+Clean new 27 (21) & $10^{-6}$ & iterations & 0.61 & \textbf{9.79} & 0.98 & \textbf{5.96} & 5.84 \\
+Clean new 27 (21) & $10^{-6}$ & solve loop & 0.74 & \textbf{9.44} & 1.28 & \textbf{6.98} & 8.97 \\
+Clean new 27 (21) & $10^{-6}$ & total time & 0.84 & \textbf{5.15} & 1.14 & \textbf{4.32} & 4.93 \\
+\midrule
+All 56 (41) & $10^{-8}$ & iterations & 0.62 & \textbf{7.06} & 1.00 & \textbf{4.39} & 4.39 \\
+All 56 (41) & $10^{-8}$ & solve loop & 0.78 & \textbf{6.74} & 1.28 & \textbf{5.27} & 6.74 \\
+All 56 (41) & $10^{-8}$ & total time & 0.73 & \textbf{4.09} & 1.13 & \textbf{2.97} & 3.35 \\
+\midrule
+Held-out 49 (36) & $10^{-8}$ & iterations & 0.61 & \textbf{7.77} & 1.00 & \textbf{4.72} & 4.69 \\
+Held-out 49 (36) & $10^{-8}$ & solve loop & 0.76 & \textbf{7.42} & 1.28 & \textbf{5.61} & 7.17 \\
+Held-out 49 (36) & $10^{-8}$ & total time & 0.71 & \textbf{4.53} & 1.13 & \textbf{3.23} & 3.66 \\
+\midrule
+Clean new 27 (18) & $10^{-8}$ & iterations & 0.64 & \textbf{10.25} & 1.01 & \textbf{6.57} & 6.63 \\
+Clean new 27 (18) & $10^{-8}$ & solve loop & 0.75 & \textbf{9.87} & 1.33 & \textbf{7.45} & 9.89 \\
+Clean new 27 (18) & $10^{-8}$ & total time & 0.84 & \textbf{5.52} & 1.19 & \textbf{4.66} & 5.54 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig1_decomp_a100.pdf}
+\caption{Exact three-factor solve-loop speedup decomposition \eqref{eq:decomp} on NVIDIA A100 80GB at $10^{-6}$ (left) and $10^{-8}$ (right), matching Table~\ref{tab:fp64_decomp}. Within our solver, the diagonal metric (\texttt{scalar64}$\to$\texttt{diag64}, $6.74\times$--$9.87\times$) drives almost all of the loop speedup, while FP32 SpMV contributes $1.25\times$--$1.33\times$ ($1.10\times$--$1.19\times$ total).}
+\label{fig:decomp}
+\end{figure}
+
+Within our solver on native FP64 hardware, mixed precision leaves iterations essentially unchanged ($0.98\times$ at $10^{-6}$, $1.00\times$ at $10^{-8}$; identical iteration counts on 38/50 LPs solved by both precisions at $10^{-6}$) and adds only $1.10\times$--$1.19\times$ total wall-clock speedup ($1.25\times$--$1.33\times$ loop). Three important nuances follow from Table~\ref{tab:fp64_decomp}:
+\begin{enumerate}
+  \item Our \texttt{scalar} FP64 mode requires $1.84\times$ more iterations than \texttt{cuOpt} PDLP ($0.543\times$ factor on the 46-LP intersection), partially offset by $1.28\times$ lower per-iteration cost (\texttt{diag64} vs \texttt{cuOpt}). Thus the pairwise iteration reduction over \texttt{cuOpt} is \textbf{$3.33\times$} at $10^{-6}$ ($n=50$) and \textbf{$4.48\times$} at $10^{-8}$ ($n=44$), not the $6.93\times$ gain over our own scalar mode.
+  \item Automatic FP64 fallback in \texttt{mixed} fired on 6 of 56 LPs (\texttt{dlr1} at 47,000; \texttt{irish-\allowbreak electricity} at 104,400; \texttt{shs1023} at 315,100; \texttt{stat96v2} at 361,300; \texttt{cont1} at 776,900; \texttt{dlr2} at 61,000). On \texttt{stat96v2} at $10^{-8}$, \texttt{mixed} (35.1 s) converged in FP64 at iter 423,500 after fallback. Conversely, the stall detector missed two FP32 stalls: \texttt{Linf\_520c} ($5.0 \times 10^{-4}$ vs 94.6 s in FP64) and \texttt{Dual2\_5000} at $10^{-8}$ ($1.4 \times 10^{-8}$ vs 34.1 s in FP64).
+  \item In the earlier RTX 3080 Ti laptop sweep (which also ran \texttt{mw\_scalar\_mixed}), \texttt{scalar} degraded more under FP32 than \texttt{diag} (e.g., on \texttt{rail2586} at $10^{-8}$ and \texttt{s100} at $10^{-6}$), confirming that matched-FP64 ablation is essential.
+\end{enumerate}
+
+\subsection{Full 49-LP Mittelmann \texttt{LPfeas} and Clean Held-Out Evaluation}
+Tables~\ref{tab:lpfeas_sgm} and~\ref{tab:splits_sgm} and Figure~\ref{fig:perf} summarize solved counts, $\mathrm{SGM}_{10}$ total seconds, and Dolan--Mor\'e performance profiles \cite{dolan2002profiles} (noting the multi-solver profile caveat of \cite{gould2016note}). For the \emph{primal-only} rule, the reference objective $P^*$ comes from the judged runs or published logs (40 from \texttt{MW-PDHG}, 12 from other solvers, 4 from published logs); on 3 LPs (\texttt{rail02}, \texttt{s100}, \texttt{stat96v2}), \texttt{MW-PDHG} at $10^{-6}$ passes strict KKT ($\le 10^{-6}$) while $|P - P^*|/(1 + 2|P^*|) \in [1.13, 1.20] \times 10^{-6}$, explaining why \emph{primal-only} counts 42/49 vs 45/49 strict KKT. Because \texttt{cuPDLPx} stops on an unexported dual slack, \emph{claimed} and \emph{primal-only} are its fair columns.
+
+\begin{table}[t]
+\centering
+\caption{Solved counts and $\mathrm{SGM}_{10}$ total seconds on NVIDIA A100 80GB (zero OOMs) across all 49 public Mittelmann \texttt{LPfeas} instances at $10^{-6}$ and $10^{-8}$. \texttt{HPR default} was not run at $10^{-8}$ (see text). Bold marks the best count or $\mathrm{SGM}_{10}$ per tolerance and column.}
+\label{tab:lpfeas_sgm}
+\small
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+Tol & Solver & Claimed ($n$, s) & Strict KKT ($n$, s) & Either KKT ($n$, s) & Primal-Only ($n$, s) \\
+\midrule
+$10^{-6}$ & \textbf{MW \texttt{diag} FP64} & 45, 9.80 & \textbf{45, 9.80} & \textbf{45, 9.80} & \textbf{42, 13.9} \\
+ & \textbf{MW \texttt{diag} mixed} & 44, 9.98 & 44, 9.98 & 44, 9.98 & 41, 14.2 \\
+ & MW \texttt{scalar} FP64 & 41, 34.8 & 41, 34.8 & 41, 34.8 & 40, 35.5 \\
+ & \texttt{cuOpt 26.10.1} PDLP & 47, 17.0 & 21, 116 & 39, 33.0 & 40, 27.3 \\
+ & \texttt{cuPDLPx 0.4.1} & 47, 14.8 & 23, 94.5 & 23, 94.5 & \textbf{42}, 20.2 \\
+ & \texttt{HPR-LP-C} (PSLP) & 46, 12.5 & 21, 98.4 & 40, 22.0 & 39, 21.2 \\
+ & \texttt{HPR-LP-C} (default) & \textbf{48, 8.28} & 8, 222 & 11, 180 & 37, 23.6 \\
+\midrule
+$10^{-8}$ & \textbf{MW \texttt{diag} FP64} & 41, 16.2 & \textbf{40}, 18.4 & \textbf{40}, 18.4 & 40, 18.1 \\
+ & \textbf{MW \texttt{diag} mixed} & 41, \textbf{15.8} & \textbf{40, 17.9} & \textbf{40, 17.9} & 40, \textbf{17.6} \\
+ & MW \texttt{scalar} FP64 & 37, 51.3 & 36, 55.9 & 36, 55.9 & 34, 59.6 \\
+ & \texttt{cuOpt 26.10.1} PDLP & 43, 28.7 & 21, 111 & 37, 44.0 & 39, 37.1 \\
+ & \texttt{cuPDLPx 0.4.1} & 44, 24.0 & 25, 86.4 & 25, 86.4 & \textbf{41}, 29.9 \\
+ & \texttt{HPR-LP-C} (PSLP) & \textbf{46}, 16.4 & 22, 96.1 & 39, 28.9 & 38, 26.9 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Solved counts and $\mathrm{SGM}_{10}$ total seconds at $10^{-6}$ on A100 80GB across All 56 LPs, Clean held-out 39 and Clean new 27 (strictly unseen zero-contact subsets), and Seen 7.}
+\label{tab:splits_sgm}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+Group & Solver & Claimed ($n$, s) & Strict KKT ($n$, s) & Either KKT ($n$, s) & Primal-Only ($n$, s) \\
+\midrule
+All 56 & \textbf{MW \texttt{diag} FP64} & 51, 11.1 & \textbf{51, 11.1} & \textbf{51, 11.1} & \textbf{48, 14.9} \\
+ & MW \texttt{diag} mixed & 50, 11.1 & 50, 11.1 & 50, 11.1 & 47, 14.9 \\
+ & \texttt{cuOpt} PDLP & 52, 20.4 & 24, 117 & 44, 35.7 & 45, 30.4 \\
+ & \texttt{cuPDLPx 0.4.1} & 53, 17.8 & 26, 97.7 & 26, 97.7 & 47, 23.3 \\
+ & \texttt{HPR-LP-C} (PSLP) & 51, 14.8 & 24, 99.2 & 45, 23.8 & 43, 24.7 \\
+ & \texttt{HPR-LP-C} (default) & \textbf{55, 10.2} & 9, 232 & 13, 182 & 41, 29.3 \\
+\midrule
+Clean held-out 39 & \textbf{MW \texttt{diag} FP64} & 35, 13.7 & \textbf{35, 13.7} & \textbf{35, 13.7} & \textbf{32, 20.0} \\
+ & \texttt{cuOpt} PDLP & 36, 31.0 & 15, 167 & 31, 47.6 & 31, 42.1 \\
+ & \texttt{cuPDLPx 0.4.1} & 36, 27.2 & 16, 143 & 16, 143 & 31, 37.5 \\
+ & \texttt{HPR-LP-C} (PSLP) & 35, 20.8 & 15, 134 & 32, 27.7 & 28, 35.9 \\
+ & \texttt{HPR-LP-C} (default) & \textbf{38, 13.3} & 6, 263 & 10, 186 & 29, 29.5 \\
+\midrule
+Clean new 27 & \textbf{MW \texttt{diag} FP64} & 24, 14.6 & \textbf{24, 14.6} & \textbf{24, 14.6} & \textbf{22, 20.8} \\
+ & \texttt{cuOpt} PDLP & 25, 27.9 & 10, 159 & 22, 39.3 & 21, 43.1 \\
+ & \texttt{cuPDLPx 0.4.1} & 25, 24.3 & 10, 148 & 10, 148 & \textbf{22}, 32.2 \\
+ & \texttt{HPR-LP-C} (PSLP) & 24, 22.7 & 8, 182 & 22, 28.5 & 20, 33.7 \\
+ & \texttt{HPR-LP-C} (default) & \textbf{26, 13.6} & 5, 231 & 8, 158 & 21, 25.6 \\
+\midrule
+Seen 7 & \textbf{MW \texttt{diag} FP64} & 6, 13.3 & \textbf{6, 13.3} & \textbf{6, 13.3} & \textbf{6, 13.3} \\
+ & MW \texttt{diag} mixed & 6, 12.5 & \textbf{6, 12.5} & \textbf{6, 12.5} & \textbf{6, 12.5} \\
+ & \texttt{cuOpt} PDLP & 6, 11.1 & 3, 75.6 & 4, 43.1 & 5, 24.1 \\
+ & \texttt{cuPDLPx 0.4.1} & \textbf{7, 8.66} & 3, 74.6 & 3, 74.6 & \textbf{6, 10.4} \\
+ & \texttt{HPR-LP-C} (PSLP) & 6, 11.5 & 3, 74.5 & 5, 22.8 & 5, 24.4 \\
+ & \texttt{HPR-LP-C} (default) & 7, 10.0 & 0, 331 & 0, 331 & 4, 73.1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig2_perf_profile_a100.pdf}
+\caption{Dolan--Mor\'e performance profiles \cite{dolan2002profiles} on all 49 public Mittelmann \texttt{LPfeas} instances on NVIDIA A100 80GB: verified full primal--dual KKT (\emph{either} convention) at $10^{-6}$ (left), solver claim at $10^{-6}$ (center), and verified full KKT at $10^{-8}$ (right; \texttt{HPR default} was not run at $10^{-8}$). Including all three \texttt{MW-PDHG} variants in the denominator shifts the reference fastest time on some instances; pairwise ratios are reported in the text.}
+\label{fig:perf}
+\end{figure}
+
+\noindent\textbf{Head-to-head win--loss--neither on Held-out 49 ($10^{-6}$, total seconds on A100).} Pure-FP64 \texttt{MW-PDHG diag} records:
+\begin{itemize}
+  \item \textbf{42--3--4} against \texttt{MW scalar FP64} ($4.41\times$ total-time ratio, $7.55\times$ iteration ratio across 41 common LPs);
+  \item \textbf{38--8--3} against \texttt{cuOpt 26.10.1} PDLP by claim and by \emph{either} ($2.70\times$ / $2.80\times$ pairwise total-time ratio; $3.51\times$ iterations; \textbf{41--5--3} under strict KKT);
+  \item \textbf{34--12--3} against \texttt{cuPDLPx 0.4.1} by claim ($2.14\times$ total-time ratio; $3.44\times$ iterations; \textbf{31--15--3} primal-only);
+  \item \textbf{36--10--3} against \texttt{HPR-LP-C (PSLP)} by claim ($1.86\times$ total time; $3.67\times$ iterations; \textbf{37--9--3} under \emph{either});
+  \item \textbf{29--19--1} against \texttt{HPR-LP-C (default)} by claim ($1.31\times$ total time; \textbf{39--7--3} under \emph{either}).
+\end{itemize}
+At $10^{-8}$ on Held-out 49, pure-FP64 \texttt{MW-PDHG} records \textbf{39--2--8} vs \texttt{scalar64} ($4.77\times$ total, $7.98\times$ iters), \textbf{35--9--5} vs \texttt{cuOpt} ($3.34\times$ total, $4.80\times$ iters), \textbf{32--12--5} vs \texttt{cuPDLPx} ($2.63\times$ total, $4.38\times$ iters), and \textbf{32--13--4} vs \texttt{HPR (PSLP)} ($1.81\times$ total, $4.36\times$ iters).
+
+\paragraph{Notable per-instance gains and extreme scale on A100 80GB.}
+Listing all baselines for each highlighted LP: on strictly unseen \texttt{fhnw-binschedule1} (8.61M nnz), \texttt{diag64} takes 2.57 s (2.41 s mixed) vs \texttt{scalar64} 147 s ($173\times$ iters), \texttt{cuOpt} 83.2 s, \texttt{cuPDLPx} 128 s, \texttt{HPR PSLP} 45.7 s, and \texttt{HPR default} 69.7 s; on strictly unseen \texttt{square41} (13.57M nnz), 1.22 s (1.12 s mixed) vs \texttt{scalar64} 10.8 s, \texttt{cuOpt} 70.9 s ($61\times$ iters), \texttt{cuPDLPx} 29.5 s, \texttt{HPR PSLP} 17.1 s, and \texttt{HPR default} 14.4 s; on \texttt{physiciansched3-3} (partitioner-tested), \texttt{diag64} takes 1.47 s (verified full KKT) vs \texttt{scalar64} 245 s ($334\times$ iters), \texttt{cuPDLPx} 1.35 s (primal-valid only), \texttt{HPR PSLP} 2.10 s (primal-valid), \texttt{HPR default} 2.29 s (primal-valid), and \texttt{cuOpt} 2.70 s (claim only); on strictly unseen \texttt{shs1023} at $10^{-6}$, 3.82 s vs \texttt{HPR PSLP} 8.39 s, \texttt{HPR default} 9.99 s, \texttt{cuPDLPx} 53.8 s, \texttt{scalar64} 149 s, and \texttt{cuOpt} 151 s (though \texttt{MW} times out at $10^{-8}$; see Section~\ref{sec:failures}); on strictly unseen \texttt{thk\_48} (27.8M nnz), 22.6 s (16.9 s mixed) vs \texttt{HPR default} 34.2 s, \texttt{HPR PSLP} 51.7 s, \texttt{scalar64} 71.4 s, \texttt{cuPDLPx} 128 s, and \texttt{cuOpt} 130 s; on strictly unseen \texttt{Dual2\_5000} (93.0M nnz), 33.3 s at $10^{-6}$ and 34.1 s at $10^{-8}$ vs \texttt{HPR default} 50.0 s (either KKT), \texttt{cuOpt} 73.4 s, \texttt{HPR PSLP} 80.0 s, \texttt{cuPDLPx} 84.5 s, and \texttt{scalar64} timeout; and on strictly unseen \texttt{dlr2} (78.1M nnz) at $10^{-6}$, 49.7 s (the only solver passing full KKT; \texttt{cuOpt} 54.8 s, \texttt{HPR default} 75.0 s, \texttt{HPR PSLP} 87.6 s, and \texttt{cuPDLPx} 284 s all fail full KKT).
+
+On \texttt{288\_22\_8} ($16{,}247{,}539 \times 11{,}833{,}217$, $93{,}254{,}832$ nnz, seen; note that companion exact-certification work proves this decimal MPS is infeasible at exact $\varepsilon = 0$ with $\varepsilon_{\min} = 5 \times 10^{-14}$, far below floating-point tolerances), both diagonal \texttt{MW-PDHG} modes converge to strict verified $10^{-6}$ in 60.2 s FP64 (45.2 s loop) / 44.3 s mixed (29.2 s loop) and to $10^{-8}$ in 101 s FP64 / 71.0 s mixed (verified KKT $8.2 \times 10^{-9}$). On the same A100 within 600 s at $10^{-6}$, \texttt{cuPDLPx} claims convergence in 312 s (failing KKT, error $1.3 \times 10^{2}$), \texttt{HPR default} claims convergence in 586 s (primal-only, KKT error $1.5 \times 10^{3}$), and \texttt{cuOpt}, \texttt{HPR PSLP}, and \texttt{scalar64} time out at 600 s; at $10^{-8}$, \texttt{cuPDLPx} times out, \texttt{cuOpt}/\texttt{HPR PSLP}/\texttt{scalar64} were skipped after failing $10^{-6}$, and \texttt{HPR default} was not run at $10^{-8}$. For context on newer GPUs, published \texttt{cuOpt} runs solve \texttt{288\_22\_8} to $10^{-6}$ in 229 s on one H200 \cite{zittel2026arxiv} and 428.9 s on one B200 (259.5 s on eight B200s) \cite{gams2026gpu}, and to $10^{-8}$ in 9,727 s on an NVIDIA Spark \cite{zittel2026arxiv}.
+
+\paragraph{Comparison with GPU interior-point (\texttt{cuOpt 26.10.1} Barrier).}
+To position \texttt{MW-PDHG} against a second-order GPU solver on the exact same A100 80GB hardware, time limits ($300\text{ s}$ / $600\text{ s}$), and \texttt{create + solve\_wall} total-time accounting, we additionally ran \texttt{cuOpt 26.10.1} Barrier (\texttt{--method 3 --presolve -1 --crossover 0 --tol 1e-6}) across all 56 LPs (per-instance times in Appendix Table~\ref{tab:app_a100_1e6}). By solver claim, \texttt{cuOpt} Barrier solves 43/56 LPs with $\mathrm{SGM}_{10} = 37.7\text{ s}$ (37/49 in $38.3\text{ s}$ on \texttt{LPfeas} 49; 17/27 in $75.0\text{ s}$ on Clean unseen 27), compared with 51/56 in $11.1\text{ s}$ (45/49 in $9.80\text{ s}$; 24/27 in $14.6\text{ s}$) for pure-FP64 \texttt{MW-PDHG}. Head-to-head on all 56 LPs by claim, pure-FP64 \texttt{MW-PDHG} leads \textbf{47--9--0} with a $3.38\times$ pairwise geometric-mean speedup across the 38 commonly claimed LPs (41--8--0, $3.39\times$ on \texttt{LPfeas} 49). All 13 barrier non-convergences (9 time limits including \texttt{288\_22\_8}, \texttt{thk\_48}, \texttt{thk\_63}, \texttt{Primal2\_1000}, \texttt{stormG2\_1000}, \texttt{L1\_sixm250obs}, \texttt{stat96v2}, \texttt{neos}, \texttt{Linf\_520c}; 3 numerical errors on \texttt{shs1023}, \texttt{neos-5251015}, \texttt{L1\_sixm1000obs}; and 1 process timeout on \texttt{dlr2}) are solved to verified $10^{-6}$ full KKT by pure-FP64 \texttt{MW-PDHG}. Conversely, barrier exhibits clear complementary strength on the 5 LPs that defeat \texttt{MW-PDHG}: it claims convergence on \texttt{bdry2} (13.0 s, verified KKT $8.9\times 10^{-8}$), \texttt{cont1\_l} (30.0 s, primal-valid, KKT $4.7\times 10^{-6}$), \texttt{ns1687037} (167 s, primal-valid, KKT $9.6\times 10^{-6}$), \texttt{irish-electricity} (2.04 s claim, primal residual $7.4\times 10^{-14}$), and \texttt{ns1688926} (2.21 s claim). Without crossover, unpresolved original-LP KKT accuracy is noticeably weaker for barrier: 22/56 pass primal-only ($\mathrm{SGM}_{10} = 124\text{ s}$) and 15/56 pass either full KKT check ($\mathrm{SGM}_{10} = 177\text{ s}$, vs 51/56 in $11.1\text{ s}$ for \texttt{MW-PDHG} FP64; 49--3--4 head-to-head, $3.10\times$ pairwise across 14 shared), with original-model KKT errors exceeding $10^{-3}$ on 9 claimed LPs (\texttt{irish-electricity}, \texttt{dlr1}, \texttt{physiciansched3-3}, \texttt{netlarge1}, \texttt{netlarge6}, \texttt{ns1688926}, \texttt{pds-100}, \texttt{fome13}, \texttt{L2CTA3D}).
+
+\subsection{Failure Analysis and Losses}\label{sec:failures}
+At least one competing first-order baseline returns a valid point (\emph{either} rule) faster than \texttt{MW-PDHG} FP64 on 19 of 56 LPs at $10^{-6}$ and on 19 of 56 at $10^{-8}$. The additional barrier comparison is reported separately. We highlight the main failure modes and losses:
+\begin{enumerate}
+  \item \textbf{\texttt{ns1687037}:} Clearest algorithmic failure. All three \texttt{MW-PDHG} modes stall far from optimality (FP64 error $8.2 \times 10^{-1}$), while \texttt{HPR} (1.17--1.80 s, either KKT) and \texttt{cuOpt} (4.23 s, either KKT) solve it rapidly and \texttt{cuPDLPx} claims it in 2.01 s (primal-valid only, KKT $4.2 \times 10^{-6}$).
+  \item \textbf{\texttt{Linf\_520c}, \texttt{cont1}, \texttt{set-cover-model}, and \texttt{L1\_sixm1000obs}:} Pure-FP64 \texttt{MW-PDHG} needs 94.6 s on \texttt{Linf\_520c} (mixed times out at $5.0 \times 10^{-4}$) vs 0.90 s for \texttt{cuPDLPx} and 1.90 s for \texttt{cuOpt}. On \texttt{cont1}, \texttt{MW-PDHG} (29.1 s) loses to \texttt{HPR default} (5.40 s), \texttt{HPR PSLP} (7.31 s), \texttt{cuPDLPx} (12.0 s), and \texttt{cuOpt} (12.5 s), with diagonal weights giving only $1.35\times$ iteration reduction over scalar. On \texttt{set-cover-model}, \texttt{MW-PDHG} takes 19.0 s at $10^{-6}$ (74.2 s at $10^{-8}$) vs \texttt{HPR} 7.35--11.3 s (24.9 s PSLP at $10^{-8}$); on \texttt{L1\_sixm1000obs}, 18.2 s vs \texttt{HPR PSLP} 15.1 s (14.8 s at $10^{-8}$).
+  \item \textbf{Tight-tolerance timeouts on \texttt{shs1023}, \texttt{dlr2}, and \texttt{stat96v2} at $10^{-8}$:} Although \texttt{MW-PDHG} wins at $10^{-6}$ on \texttt{shs1023} and \texttt{dlr2}, all three \texttt{MW} modes time out at $10^{-8}$ on \texttt{shs1023} (FP64 stalls at $5.9 \times 10^{-8}$, whereas \texttt{HPR PSLP} finishes in 12.6 s and \texttt{cuOpt} in 174 s under \emph{either}) and on \texttt{dlr2} ($1.1 \times 10^{-8}$). On \texttt{stat96v2} at $10^{-8}$, pure-FP64 \texttt{MW} stalls at $1.7 \times 10^{-8}$ while \texttt{HPR PSLP} finishes in 128 s (and \texttt{MW mixed} finishes in 35.1 s after FP64 fallback).
+  \item \textbf{PDE and degenerate failures (\texttt{cont1\_l}, \texttt{bdry2}, \texttt{ns1688926}):} Neither \texttt{MW-PDHG}, \texttt{cuOpt} PDLP, \texttt{cuPDLPx}, nor \texttt{HPR PSLP} solves these three LPs at $10^{-6}$ (\texttt{HPR default} claims \texttt{cont1\_l} in 198 s with KKT error $1.3 \times 10^{-6}$ and \texttt{ns1688926} in 145 s with KKT error $1.0$).
+  \item \textbf{\texttt{irish-electricity} extreme dual scaling:} Forced-zero chains inflate optimal dual prices to $5.2 \times 10^{38}$. Under safe presolve, \texttt{MW-PDHG} stalls at KKT error $7.7 \times 10^{-5}$ (FP64) / $8.0 \times 10^{-5}$ (mixed) with objective $2{,}455{,}607$ ($3.6\%$ below the exact optimum rounded to cents, $2{,}546{,}254.56$); notably \texttt{scalar} does better here ($1.1 \times 10^{-5}$). Our \texttt{HPR default} run (commit \texttt{79dbaa3f}) and the published COPT log \cite{mittelmann2026lpfeas} also stop near $2{,}454{,}383$ (whereas Mittelmann's published \texttt{HPR 0.1.4} log reaches the right objective $2{,}546{,}254.62$), while \texttt{cuOpt}, \texttt{cuPDLPx}, \texttt{HPR PSLP}, and (in our laptop sweep) \texttt{MW-PDHG --presolve full} reach the right primal objective with corrupted dual prices.
+  \item \textbf{\texttt{HPR-LP-C} dual postsolve errors vs.\ claimed speed:} \texttt{HPR default} leads by claim on \texttt{LPfeas} 49 at $10^{-6}$ (48/49 in 8.28 s vs 45/49 in 9.80 s FP64; faster by claim on 20/49 LPs), but its default GPU presolver corrupts postsolved prices on most models (only 11/48 pass either KKT check in 180 s; 32 exceed $10^{-3}$ under both conventions; its CLI logs a postsolve KKT warning on \texttt{fome13}). Under PSLP presolve, \texttt{HPR-LP-C} yields valid prices on 40/46 claims in 22.0 s ($2.2\times$ slower $\mathrm{SGM}_{10}$ than \texttt{MW-PDHG} FP64).
+  \item \textbf{Postsolve loss on \texttt{Primal2\_1000} at $10^{-8}$:} Exactly 3 of 283 claimed \texttt{MW-PDHG} points across the A100 sweep failed \texttt{kkt\_check.py}---all three on \texttt{Primal2\_1000} at $10^{-8}$, where the reduced LP reached $3.7 \times 10^{-9}$ (\texttt{diag}) / $2.3 \times 10^{-9}$ (\texttt{scalar}) but postsolve degraded original-LP error to $2.4 \times 10^{-7}$.
+\end{enumerate}
+
+\section{Limitations and Threats to Validity}
+\begin{enumerate}
+  \item \textbf{Solver scope and no infeasibility detection:} Our GPU interior-point comparison uses \texttt{cuOpt 26.10.1} Barrier without crossover (\texttt{--crossover 0}); crossover-enabled barrier, concurrent CPU/GPU portfolios, and simplex baselines are outside this benchmark (and on barrier-friendly LPs such as \texttt{bdry2} and \texttt{cont1\_l}, barrier returns a primal-valid point faster than the first-order methods). \texttt{MW-PDHG} currently implements no primal/dual infeasibility detection.
+  \item \textbf{Benchmark structure and timing caveats:} The 56-LP suite contains related LP families (\texttt{cont1}/\texttt{cont11}/\texttt{cont1\_l}, \texttt{L1\_sixm*}, \texttt{dlr1}/\texttt{dlr2}, \texttt{rail*}, \texttt{netlarge*}, \texttt{s82}/\texttt{s100}, \texttt{thk\_*}). On the 36 post-grid new LPs excluding \texttt{cont1}, pure-FP64 $\mathrm{SGM}_{10}$ remains 10.1 s vs 18.1 s \texttt{cuOpt}, 15.8 s \texttt{cuPDLPx}, and 15.0 s \texttt{HPR PSLP} by claim (10.1 s vs 27.3 s \texttt{cuOpt} and 24.0 s \texttt{HPR PSLP} under \emph{either}); on the 27 strictly unseen LPs (zero prototyping/partitioner overlap), the lead widens further (Table~\ref{tab:splits_sgm}). One held-out LP (\texttt{cont11}) ran once prior to a one-word clock-monitor edit (\texttt{terminate} $\to$ \texttt{kill}) before freezing, changing no iterate. On the A100 node, GPU runs were single trials executed in separate solver phases (with only \texttt{MW diag} and \texttt{cuOpt} interleaved), and prep/postsolve used 3-run medians for $<5\text{M}$ nnz; total-time comparisons on LPs under 2 s are sensitive to process-start overhead.
+  \item \textbf{Theoretical scope:} The geometric rate concerns distance to the optimal set per restart epoch under Section~4's conditions. It does not give a practical iteration bound or cover FP32/FP64 rounding or the mixed-precision epoch cap.
+\end{enumerate}
+
+\section{Conclusion}
+Adaptive diagonal-metric PDHG replaces scalar primal weighting with provably stable coordinatewise Pock--Chambolle step metrics backed by an exact-arithmetic Lean 4 proof under bounded weight variation and stated restart conditions. Evaluated frozen on an NVIDIA A100 80GB GPU across 56 public LPs up to 93.25M nonzeros (zero OOMs across 548 runs), matched pure-FP64 \texttt{MW-PDHG} achieves a $2.52\times$ total-time ($4.27\times$ loop, $3.33\times$ iteration) pairwise geometric-mean speedup over NVIDIA \texttt{cuOpt 26.10.1} PDLP across 50 shared solver claims at $10^{-6}$ ($3.08\times$ / $5.41\times$ / $4.48\times$ across 44 shared claims at $10^{-8}$), widening to $3.17\times$ ($10^{-6}$) and $4.48\times$ ($10^{-8}$) on the shared claims among the 27 strictly unseen LPs. Exact three-factor decomposition confirms that within our code the diagonal metric accounts for almost all of the gain ($6.93\times$--$10.25\times$ iteration reduction over matched-FP64 scalar PDHG), while delivering the highest verified full primal--dual KKT reliability across \texttt{LPfeas} 49.
+
+\section*{Acknowledgments and Use of AI Assistance}
+The author used Google Gemini Neon, OpenAI Astra 6.3 and Anthropic Claude Opus 5.6 for solver development, benchmark automation, Lean proofs, manuscript drafting and internal review. The author is responsible for the results and text.
+
+{\small
+\input{references.tex}
+}
+\clearpage
+\input{appendix_generated}
+\end{document}

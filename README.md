@@ -1,11 +1,14 @@
 # Mathematical research notes
 
-Research drafts on convex hulls of polycubes, polyiamonds, regular polygons, equal disks and connected segments, by Shishir Pai. The odd-polygon paper is also published at [shishirpai.com/math](https://shishirpai.com/math). To cite it, use [CITATION.cff](CITATION.cff) or DOI [10.5281/zenodo.25248163](https://doi.org/10.5281/zenodo.25248163). The proofs and Lean formalizations were produced with the AI system Astra 6.3. Each draft has a LaTeX paper, a Lean 4 project that checks part or all of the argument, and Python checks. None of the drafts has been peer reviewed. Each result's `REVIEW.md` states exactly what Lean checks and what is a paper argument.
+Research drafts by Shishir Pai on linear programming and discrete geometry. Each result has a paper, Lean 4 sources, Python checks and a `REVIEW.md` describing what the formal proof covers. None has been peer reviewed. The papers credit the AI tools used in their development.
+
+The research index is at [shishirpai.com/math](https://shishirpai.com/math). [CITATION.cff](CITATION.cff) and DOI [10.5281/zenodo.25248163](https://doi.org/10.5281/zenodo.25248163) refer to the odd-polygon paper only.
 
 ## Projects
 
 | Project | Main result | Lean coverage |
 | --- | --- | --- |
+| [large-scale-lp](large-scale-lp/README.md) | Adaptive step sizes for GPU linear programming and exact certificates for large models | Convergence under stated restart conditions; certificate proofs, including a two-row infeasibility proof |
 | [odd-polygon-hulls](odd-polygon-hulls/README.md) | Sharp asymptotic hull area for odd-sided regular polygons | The main asymptotic theorem |
 | [groemer-disks](groemer-disks/README.md) | Minimum convex hulls of unit disks: every minimizer is a Groemer packing (above one million disks, given Dickson's 1927 theorem) | All-size lower bound and rigidity for arbitrary finite sets of centres at distance at least 2, attainment through one million centers |
 | [math-sprint](math-sprint/README.md) | Fourteen drafts on polycube volume spectra, polyiamonds, lattice hexagons, disk perimeters and connected segments, plus five disk supplements | Partial, per result |
@@ -35,20 +38,21 @@ Research drafts on convex hulls of polycubes, polyiamonds, regular polygons, equ
 
 ## Review status
 
-In December 2026 six independent AI review passes read every paper, Lean statement and check script, and every Lean project was rebuilt and its axioms audited. They found no false headline claim and no hidden `sorry` or extra axiom. They found citation gaps, imprecise scope statements and one wrong constant in a lemma of the sprint disk paper (the argument holds with the corrected value). These are fixed. This is not peer review: each result's `REVIEW.md` lists what Lean checks and what remains a paper argument.
+In December 2026 six AI review passes examined the three geometry projects. They identified citation gaps, scope issues and a wrong constant in a lemma of the sprint disk paper. The argument holds with the corrected value. See the separate review notes for [MW-PDHG](large-scale-lp/results/mw-pdhg/REVIEW.md) and [excert](large-scale-lp/results/excert-lean/REVIEW.md).
 
 ## Verify
 
-Each project has its own pinned toolchain, verification script and documentation. All three use Lean v4.36.0 and the same Mathlib revision. Run each verifier from its project directory and read the project's README first.
+Each project pins Lean v4.36.0. The three geometry projects use the same Mathlib revision. The linear programming project uses Lean's standard distribution without Mathlib. Run the command for the project you want to check from this directory.
 
 ```sh
-cd odd-polygon-hulls && python3 verify.py all
-cd math-sprint && python3 -B verify.py all
-cd groemer-disks && python3 -B verify.py all
+(cd large-scale-lp && python3 -B verify.py all)
+(cd odd-polygon-hulls && python3 verify.py all)
+(cd math-sprint && python3 -B verify.py all)
+(cd groemer-disks && python3 -B verify.py all)
 ```
 
-A Lean build needs [elan](https://github.com/leanprover/elan), several gigabytes of disk for Mathlib, and about 16 GB of memory. The paper checks need pdfLaTeX and Poppler. Each verifier prints a JSON report and exits with code zero only when every requested check passes.
+Use [elan](https://github.com/leanprover/elan) to select the toolchain. Allow several gigabytes of disk and about 16 GB of memory for Mathlib. The paper checks need pdfLaTeX and Poppler. See each project's README for its verification scope.
 
 ## License
 
-[MIT](LICENSE). The adapted Lean code in `odd-polygon-hulls` keeps its own [MIT notice](odd-polygon-hulls/results/odd-polygon-hulls/lean/OddHulls/LICENSE-Gaur).
+[MIT](LICENSE). The adapted Lean code in `odd-polygon-hulls` keeps its own [MIT notice](odd-polygon-hulls/results/odd-polygon-hulls/lean/OddHulls/LICENSE-Gaur). The vendored PSLP source in `large-scale-lp` retains its [Apache 2.0 license](large-scale-lp/results/mw-pdhg/mw_pdhg/third_party/PSLP/LICENSE).

@@ -1,0 +1,112 @@
+\appendix
+\section{Complete Exact-Decimal Suite Manifest and Verification Ledger}
+\label{app:suite_manifest}
+Table~\ref{tab:app_suite_exact} records all 18 feasible suite LPs (ordered by nonzeros, split into Seen~S and Held-out~H) plus both general-pipeline \texttt{288\_22\_8} certificates (widened feasible interval and blind 2-row Farkas infeasibility proof), based on the archived \texttt{cert\_suite/*/cert.json} manifests. The archived interval verdicts use two C++/GMP checkers (\texttt{verify\_primal\_mps} and \texttt{verify\_dual\_mps}) and exact Python \texttt{Fraction} recomputation.
+
+\begin{table}[ht!]
+\centering
+\caption{Complete exact-decimal verification manifest across all 18 feasible suite LPs and \texttt{288\_22\_8}. Columns: Sp.\ (S = seen 7, H = held-out 12), dimensions $(m, n, \mathrm{nnz})$, row-side widening $\varepsilon$, primal lifting stage, primal cost $P$ (truncated for display only; use the exact fractions in \texttt{certificates.json} for bounds), certified gap ceiling (nonzero ceilings rounded strictly outward/up to 3 significant figures), archived \texttt{cert.json} GMP verifier wall times (primal / dual, seconds), and Lean 4.36.0 proof tier (number of passing checkers out of \texttt{lean}, \texttt{leanchecker}, \texttt{nanoda}, \texttt{con-leche --verified}).}
+\label{tab:app_suite_exact}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lcrrrclrrrc@{}}
+\toprule
+Model & Sp. & Rows $m$ & Cols $n$ & Nonzeros & $\varepsilon$ & Stage & $P$ (summary) & Certified Gap & GMP $P$/$D$ (s) & Lean Tier \\
+\midrule
+\texttt{chromaticindex1024-7} & H & 67,583 & 73,728 & 270,324 & $0$ & \texttt{vertex:basis} & 3 & $0\;(P=D)$ & 0.35 / 0.33 & full (4/4) \\
+\texttt{fome13} & S & 48,568 & 97,840 & 285,056 & $0$ & \texttt{vertex:basis} & 90131168.373371 & $0\;(P=D)$ & 0.12 / 0.18 & full (4/4) \\
+\texttt{nug20} & S & 15,240 & 72,600 & 304,800 & $0$ & \texttt{vertex:basis} & 2181.603321 & $0\;(P=D)$ & 0.15 / 0.48 & full (4/4) \\
+\texttt{cont11} & H & 160,792 & 80,396 & 399,990 & $0$ & \texttt{snap} & 61.032412 & $0.00446$ ppm & 0.32 / 0.29 & full (4/4) \\
+\texttt{irish-electricity} & S & 104,259 & 61,728 & 523,257 & $0$ & \texttt{blend} & 2546254.582104 & $0.00738$ ppm & 0.75 / 1.08 & full (4/4) \\
+\texttt{pds-100} & H & 156,243 & 505,360 & 1,086,785 & $0$ & \texttt{as\_is} & 10,928,229,968 & $0\;(P=D)$ & 0.39 / 0.53 & full (4/4) \\
+\texttt{savsched1} & S & 295,989 & 328,575 & 1,770,507 & $0$ & \texttt{vertex:basis} & 217.403571 & $0\;(P=D)$ & 1.32 / 1.54 & full (4/4) \\
+\texttt{s100} & H & 14,733 & 364,417 & 1,777,917 & $0$ & \texttt{vertex:basis} & -0.171096 & $0\;(P=D)$ & 1.81 / 2.32 & full (4/4) \\
+\texttt{woodlands09} & S & 194,599 & 382,147 & 2,646,003 & $0$ & \texttt{vertex:tight} & 0 & $0\;(P=D)$ & 1.76 / 2.15 & full (4/4) \\
+\texttt{stormG2\_1000} & S & 528,185 & 1,259,121 & 3,341,696 & $0$ & \texttt{vertex:basis} & 15802591.120876 & $0\;(P=D)$ & 0.85 / 1.38 & full (4/4) \\
+\texttt{L1\_sixm250obs} & H & 986,069 & 428,032 & 4,280,320 & $0$ & \texttt{as\_is} & 4629.462794 & $0\;(P=D)$ & 1.13 / 1.84 & full (4/4) \\
+\texttt{cont1\_l} & H & 1,918,399 & 641,598 & 5,752,001 & $0$ & \texttt{blend} & 0.002770 & $0.000134$ ppm & 7.97 / 3.33 & full (2/4) \\
+\texttt{s82} & H & 87,878 & 1,690,631 & 7,022,608 & $0$ & \texttt{snap} & -34.579710 & $2.93{\times}10^{-10}$ ppm & 8.62 / 10.84 & full (4/4) \\
+\texttt{rail2586} & H & 2,586 & 920,683 & 8,008,776 & $0$ & \texttt{vertex:basis} & 935.921820 & $0\;(P=D)$ & 0.95 / 2.56 & full (4/4) \\
+\texttt{rail4284} & H & 4,284 & 1,092,610 & 11,279,748 & $0$ & \texttt{vertex:basis} & 1054.054491 & $0\;(P=D)$ & 1.30 / 3.06 & full (4/4) \\
+\texttt{netlarge1} & H & 47,700 & 8,001,358 & 16,002,716 & $0$ & \texttt{as\_is} & 232,948,512 & $0\;(P=D)$ & 20.16 / 24.60 & full (3/4) \\
+\texttt{dlr1} & H & 1,735,470 & 9,142,907 & 18,365,107 & $0$ & \texttt{blend} & 2707084.320317 & $0.381$ ppm & 12.04 / 13.12 & full (3/4, sharded)$^\dagger$ \\
+\texttt{netlarge6} & H & 8,000 & 15,000,000 & 30,000,000 & $0$ & \texttt{as\_is} & 1,226,451,034 & $0\;(P=D)$ & 36.74 / 45.22 & full (3/4) \\
+\texttt{288\_22\_8} & S & 16,247,539 & 11,833,217 & 93,254,832 & $2.69{\times}10^{-11}$ & \texttt{as\_is} & 6934161.708269 & $0.000760$ ppm & 23.27 / 33.25 & full (2/4, sharded)$^\dagger$ \\
+\texttt{288\_22\_8\_farkas} & S & 16,247,539 & 11,833,217 & 93,254,832 & $0$ & \texttt{2-row Farkas} & \emph{infeasible} & infeas.\ ($\varepsilon_{\min}=5{\times}10^{-14}$) & --- / 30.36 & two rows (4/4) \\
+\bottomrule
+\end{tabular}%
+}
+\begin{flushleft}
+\scriptsize $^\dagger$\texttt{dlr1} (136 sharded modules, \texttt{ExcertShard.lean} \texttt{137405c1}) passes \texttt{lean}, \texttt{leanchecker}, \texttt{verify\_shards.py}, unmodified \texttt{statement\_check.py}, and Rust \texttt{nanoda} (3/4 checkers); widened \texttt{288\_22\_8} (653 sharded modules) passes \texttt{lean}, \texttt{leanchecker}, and \texttt{verify\_shards.py} across all 93,254,832 entries (2/4 checkers). On \texttt{s82}, Table~\ref{tab:lean_leap}'s archived Lean certificate proves $1.00{\times}10^{-9}$ ppm while the same endpoints in \texttt{cert.json} give $2.93{\times}10^{-10}$ ppm.
+\end{flushleft}
+\end{table}
+
+\section{Standalone Production Verification Commands and Clean-Room VM Ledger}
+\label{app:cleanroom}
+For a single-file interval proof, build the verifiers and run these commands from the result directory. Set the shell variables \texttt{EPS}, \texttt{P} and \texttt{D0} to the exact fractions in \texttt{evidence/data/certificates.json}. The sharded proofs have a separate procedure in the README. The source hashes of the two GMP verifiers begin with \texttt{bfd7c46c} and \texttt{91182ce7}; for model binding and statement checking the prefixes are \texttt{1e98658f} and \texttt{712ee04f}.
+{\footnotesize
+\begin{verbatim}
+bash excert/verify/build.sh
+export PATH="$(pwd)/excert/verify/bin:$PATH"
+# .tail.f64.zst and .delta.zst companions load automatically.
+verify_primal_mps MODEL.mps.gz x.f64.zst --eps "$EPS" --expect "P=$P"
+verify_dual_mps   MODEL.mps.gz y.f64.zst --eps "$EPS" --expect "D0=$D0"
+python3 excert/verify/verify_lean_binding.py MODEL.mps.gz Certificate.lean
+export LEAN_PATH=excert/lean:.
+lean -j1 -DwarningAsError=true -o Certificate.olean Certificate.lean
+leanchecker Certificate
+leanexport Certificate -- Cert.certified > Cert.ndjson
+python3 excert/verify/statement_check.py Cert.ndjson --lean Certificate.lean
+nanoda_bin nanoda.json && con-leche --verified Cert.ndjson
+\end{verbatim}
+}
+\noindent The generated single-file proof embeds the core. For an import of \texttt{ExcertCore}, build \texttt{excert/lean/ExcertCore.olean} first. The included \texttt{nanoda.json} reads \texttt{Cert.ndjson} and permits only \texttt{propext}, \texttt{Classical.choice} and \texttt{Quot.sound}.
+
+Table~\ref{tab:app_cleanroom_vm} summarizes the clean-room Ubuntu 24.04 cloud VM~2 reproduction (8~vCPU, 16~GiB RAM, zero precompiled binaries or local caches, official Lean 4.36.0 binary SHA-256 \texttt{2b7ab1ed\ldots}, raw MPS files downloaded directly from public repositories). All four full-model \texttt{Certificate.lean} files regenerated byte-for-byte identically from public downloads and passed all four Lean checkers plus \texttt{verify\_lean\_binding.py} and \texttt{statement\_check.py}.
+
+\begin{table}[ht!]
+\centering
+\caption{Clean-room cloud VM~2 reproduction ledger (\texttt{audit\_pub/CLEANROOM\_PUB\_AUDIT.md}): single-pass GMP verifiers, exact MPS-to-Lean binding, and all four Lean checkers (wall time in seconds / peak RSS in MiB). All runs exited 0 with zero arithmetic disagreements against the independent 256-line Python \texttt{Fraction} checker.}
+\label{tab:app_cleanroom_vm}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+Model (Public Download) & Nonzeros & GMP $P$/$D$ (s) & Binding (s/MiB) & \texttt{lean -j1} & \texttt{leanchecker} & \texttt{nanoda} & \texttt{con-leche} \\
+\midrule
+\texttt{fome13} & 285,056 & 0.2 / 0.3 & 4.0 / 185 & 119.5 / 813 & 88.5 / 581 & 51.2 / 405 & 139.6 / 564 \\
+\texttt{cont11} & 399,990 & 0.3 / 0.2 & 6.3 / 262 & 145.3 / 1,570 & 125.0 / 769 & 45.8 / 646 & 281.1 / 1,158 \\
+\texttt{irish-electricity} & 523,257 & 0.5 / 0.7 & 7.0 / 273 & 304.4 / 3,657 & 155.6 / 1,351 & 47.6 / 809 & 132.1 / 1,878 \\
+\texttt{pds-100} & 1,086,785 & 0.4 / 0.5 & 16.2 / 594 & 407.8 / 1,084 & 305.4 / 573 & 120.5 / 343 & 383.9 / 593 \\
+\texttt{dlr1} ($\varepsilon=0$, 0.381 ppm) & 18,365,107 & 12.3 / 12.8 & ---$^\dagger$ & \multicolumn{4}{c}{endpoints checked by all 4 checkers (exit 0); Python 77.0 / 101.5 s} \\
+\texttt{288\_22\_8} ($\varepsilon=2.69{\times}10^{-11}$) & 93,254,832 & 27.8 / 33.2 & ---$^\dagger$ & \multicolumn{4}{c}{endpoints checked by all 4 checkers (exit 0); Python 383.7 / 500.7 s} \\
+\texttt{288\_22\_8} (2-row Farkas) & 93,254,832 & --- / 25.7 & 228.3 / 5,850 & 8.8 s & 1.3 s & 0.5 s & 2.9 s \\
+\bottomrule
+\end{tabular}%
+}
+\begin{flushleft}
+\scriptsize $^\dagger$Endpoint Lean files do not embed the matrix; binding checks apply to full-model and Farkas certificates. In VM~2, \texttt{strace -f} confirmed exactly one \texttt{openat} of each MPS input in both GMP verifiers, both accepted named-pipe inputs, and \texttt{verify\_lean\_binding.py} rejected the 61-bit fingerprint collision.
+\end{flushleft}
+\end{table}
+
+\section{Adversarial Red-Team Matrix Across Three Audit Rounds}
+\label{app:redteam}
+Table~\ref{tab:app_redteam} catalogs all five concrete TCB breaks discovered during internal adversarial red-teaming, the exact forged claims accepted prior to hardening, and the structural fixes and regression coverage now enforced across every certificate.
+
+\begin{table}[ht!]
+\centering
+\caption{Summary of all three internal adversarial red-team rounds against \texttt{excert}'s TCB components, forged claims achieved before hardening, and post-fix verification coverage.}
+\label{tab:app_redteam}
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{@{}l >{\raggedright\arraybackslash}p{2.75cm} >{\raggedright\arraybackslash}p{2.95cm} >{\raggedright\arraybackslash}p{2.85cm} >{\raggedright\arraybackslash}p{2.85cm} >{\raggedright\arraybackslash}p{3.15cm}@{}}
+\toprule
+Rd. & Target (Pre-Fix) & Exploit Mechanism & Forged Claim Accepted & Structural Fix & Regression / Fuzz Coverage \\
+\midrule
+1 & \texttt{verify\_\allowbreak lean\_\allowbreak binding.py} (\texttt{3db1fb40}) & Token glue, \texttt{coinductive}, post-\texttt{\#eval} shadowing & $\text{OPT}=42$ on \texttt{afiro}/\texttt{pds-100}; $\varepsilon_{\min}=10^3$ on \texttt{288\_22\_8} & Exact raw-byte template match (\texttt{14753928}) & 418k byte mutations; 28/28 numeric mutations rejected by Lean \\
+2 & \texttt{verify\_\allowbreak lean\_\allowbreak binding.py} (\texttt{14753928}) & \texttt{format=fixed} truncation on free-format MPS & $\text{OPT}=-14.37$ on \texttt{issue-2300} (true $-0.000407$) & Strict \texttt{SPEC.md} dialect parser (\texttt{30fe5382}) & 21,168 dialect readings + 92,000 damaged MPS: 0 false accepts \\
+3a & \texttt{verify\_\allowbreak primal\_\allowbreak mps} / \texttt{decimal.hpp} & Exponent saturation (ten-digit exponent) & False \texttt{CERTIFIED\_\allowbreak UNBOUNDED} on synthetic LP & Reject $>9$ significant exp.\ digits (\texttt{a5135010}) & 4,818 verifier tests passed (0 failed); ASan/UBSan/TSan clean \\
+3b & All 4 MPS readers (\texttt{30fe5382} et al.) & \texttt{format=fixed} dropped row named \texttt{\$r2} as comment & Silent row omission in \texttt{format=fixed} & Reject declared-name \texttt{\$}-collisions (\texttt{1e98658f}) & Parse and dump agreement on all 19 models \\
+3c & \texttt{statement\_\allowbreak check.py} (prototype) & Ignored instances, \texttt{Cert.k}, \texttt{flatMap}, optional hash & Forged theorems accepted by export check & Pin instances, \texttt{flatMap}, digests (\texttt{712ee04f}) & 18/18 feasible exports pass (17/18 hardened \texttt{712ee04f}) \\
+\bottomrule
+\end{tabular}
+\end{table}

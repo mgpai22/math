@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 608 202" role="img" aria-labelledby="title desc">
+  <title id="title">Solutions that passed an original-model KKT check</title>
+  <desc id="desc">MW-PDHG in double precision: 51 of 56. cuOpt PDLP: 44 of 56.</desc>
+  <rect width="608" height="202" rx="8" fill="#f7f6f1"/>
+  <g font-family="system-ui, sans-serif" fill="#242d32" font-size="17">
+    <text x="24" y="36" font-weight="600">Solutions passing a KKT check</text>
+    <text x="584" y="36" text-anchor="end" fill="#535f64">56 models</text>
+    <path stroke="#d5d5cc" d="M24 54H584"/>
+    <text x="24" y="97">MW-PDHG <tspan font-size="13">FP64</tspan></text>
+    <text x="24" y="153">cuOpt PDLP</text>
+    <path d="M172 91h364M172 147h364" stroke="#e7e5dc" stroke-width="24"/>
+    <path d="M172 91h331.5" stroke="#086b65" stroke-width="24"/>
+    <path d="M172 147h286" stroke="#486083" stroke-width="24"/>
+    <g text-anchor="end" font-weight="600"><text x="584" y="97">51</text><text x="584" y="153">44</text></g>
+  </g>
+</svg>

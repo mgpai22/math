@@ -1,0 +1,4 @@
+#!/bin/sh
+# excert: exact-decimal certificates for linear programs
+here=$(CDPATH= cd -- "$(dirname -- "$(readlink -f -- "$0")")" && pwd)
+exec "${EXCERT_PYTHON:-python3}" "$here/py/excert_cli.py" "$@"

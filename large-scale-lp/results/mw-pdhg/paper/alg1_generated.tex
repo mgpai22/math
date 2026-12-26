@@ -1,0 +1,80 @@
+\begin{figure}[tp!]
+\centering
+\fbox{%
+\begin{minipage}{0.965\textwidth}
+\scriptsize\setlength{\abovedisplayskip}{2.5pt}\setlength{\belowdisplayskip}{2.5pt}\setlength{\abovedisplayshortskip}{1.5pt}\setlength{\belowdisplayshortskip}{1.5pt}
+\textbf{Algorithm 1: Diagonal-Metric Multi-Weight PDHG (\texttt{MW-PDHG})}
+\vspace{1.5pt}\hrule\vspace{3pt}
+\textbf{Input:} Presolved LP $(A, r^\ell, r^u, \underline{x}, \overline{x}, c, c_0)$; 10-round $\ell_\infty$ Ruiz factors $(d_r, d_c)$; tolerance $\varepsilon$.\\
+\textbf{Frozen defaults:} $\eta = 0.998$, $\beta = 0.75$, $\kappa = 100$, $g = 0.7$, $\mathrm{check} = 100$, $k_{\max} = 20{,}000$, $t_{\mathrm{settle}} = 50$.
+\begin{enumerate}\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}\setlength{\leftmargin}{1.3em}
+  \item \textbf{Precompute equilibrated sums and initial weight:}
+  $B_0 = \mathrm{diag}(d_r)|A|\mathrm{diag}(d_c)$, $r_1 = \max(B_0\mathbf{1}, \mathbf{1}_{\text{empty}})$, $c_1 = \max(B_0^\top\mathbf{1}, \mathbf{1}_{\text{empty}})$ (setting $1$ on empty rows/columns).
+  Set $b_{\mathrm{eq}} = \bigl(\sum_i (b_i d_{r,i})^2 / r_{1,i}\bigr)^{1/2}$, $c_{\mathrm{eq}} = \bigl(\sum_j (c_j d_{c,j})^2 / c_{1,j}\bigr)^{1/2}$ ($b_i = \max(|r^\ell_i|, |r^u_i|)$ over finite sides), and $\omega_0 = c_{\mathrm{eq}}/b_{\mathrm{eq}}$ if $b_{\mathrm{eq}}, c_{\mathrm{eq}} > 0$ else $1$.
+  Initialize $u \leftarrow \mathbf{1}_n$, $s \leftarrow \mathbf{1}_m$, $E \leftarrow \mathbf{0}_n$, $G \leftarrow \mathbf{0}_m$, $\omega \leftarrow \omega_0$, $e_s \leftarrow 0$, $x_0 \leftarrow \mathrm{clip}(0, \underline{x}, \overline{x})$, $y_0 \leftarrow 0$, $\mathrm{it} \leftarrow 0$, $t \leftarrow 0$ (restart count), $\mathrm{it}_{\mathrm{seen}} \leftarrow -\infty$.
+
+  \item \textbf{Pock--Chambolle step sizes $\mathrm{Steps}(u, v)$} with $v = \omega s$:
+  \[
+    \tau_j = \begin{cases}
+      \eta d_{c,j} u_j / \bigl(|A|^\top (d_r \odot v)\bigr)_j & \text{if denom} > 0, \\
+      \eta d_{c,j}^2 u_j & \text{otherwise},
+    \end{cases}
+    \qquad
+    \sigma_i = \begin{cases}
+      \eta d_{r,i} v_i / \bigl(|A|(d_c \odot u)\bigr)_i & \text{if denom} > 0, \\
+      \eta d_{r,i}^2 v_i & \text{otherwise}.
+    \end{cases}
+  \]
+  Computed in FP64; in \texttt{mixed} mode, rounded down via \texttt{nextafter}$(\cdot, 0)$ into FP32. If any FP32 step $\notin (10^{-30}, 10^{30})$ or $\le 0$, switch permanently to FP64 and recompute $\mathrm{Steps}(u, \omega s)$.
+
+  \item \textbf{Anchor offsets:}
+  Set $\Delta x \leftarrow 0$, $\Delta y \leftarrow 0$, $\tilde{c} \leftarrow c - A^\top y_0$, $\tilde{\ell} \leftarrow \underline{x} - x_0$, $\tilde{u} \leftarrow \overline{x} - x_0$, $\tilde{b}_\ell \leftarrow r^\ell - A x_0$, $\tilde{b}_u \leftarrow r^u - A x_0$, $k \leftarrow 0$.
+
+  \item \textbf{Inner reflected Halpern loop:}
+  Advance to $\mathrm{it}_{\mathrm{next}} = \mathrm{it}+1$ if $k=0$, else $\min\bigl((\lfloor \mathrm{it}/\mathrm{check}\rfloor + 1)\,\mathrm{check},\, \mathrm{it}_{\max}\bigr)$.
+  For each step with $w_k = (k+1)/(k+2)$:
+  \[
+    \hat{\Delta x} = \mathrm{clip}\bigl(\Delta x - \tau \odot (\tilde{c} - A^\top \Delta y),\, \tilde{\ell},\, \tilde{u}\bigr), \quad
+    \Delta x \leftarrow w_k (2\hat{\Delta x} - \Delta x),
+  \]
+  \[
+    a = A(\Delta x / w_k), \quad
+    \hat{\Delta y} = \mathrm{clip}\bigl(-y_0,\, \Delta y - \sigma \odot (a - \tilde{b}_\ell),\, \Delta y - \sigma \odot (a - \tilde{b}_u)\bigr), \quad
+    \Delta y \leftarrow w_k (2\hat{\Delta y} - \Delta y),
+  \]
+  and increment $\mathrm{it} \leftarrow \mathrm{it}+1$, $k \leftarrow k+1$. On the last step of the block, let $\delta_x = \hat{\Delta x} - \Delta x_{\mathrm{prev}}$, $\delta_y = \hat{\Delta y} - \Delta y_{\mathrm{prev}}$ and evaluate the exact $+$ cross-term fixed-point residual:
+  \[
+    \rho = \sqrt{\max\!\Bigl(0,\; \sum_{j=1}^n \frac{\delta_{x,j}^2}{\tau_j} + \sum_{i=1}^m \frac{\delta_{y,i}^2}{\sigma_i} + 2\,\delta_y^\top A \delta_x\Bigr)}.
+  \]
+  If $k = 1$, set $\rho_{\mathrm{first}} \leftarrow \rho$, $\rho_{\mathrm{prev}} \leftarrow \infty$.
+
+  \item \textbf{Restart and KKT check:}
+  Set $\mathrm{restart} \leftarrow (k > 1) \land \bigl[\rho \le 0.2\,\rho_{\mathrm{first}} \lor (\rho \le 0.8\,\rho_{\mathrm{first}} \land \rho > \rho_{\mathrm{prev}}) \lor k \ge \max(\mathrm{check},\, 0.36\,\mathrm{it}) \lor (\text{\texttt{mixed}} \land k \ge k_{\max})\bigr]$.
+  If $\mathrm{restart}$, limit reached, $\mathrm{it}=1$, or $\mathrm{it} - \mathrm{it}_{\mathrm{seen}} \ge \max(\mathrm{check},\, 0.05\,\mathrm{it})$: reconstruct $(x, y) = (x_0 + \hat{\Delta x}, y_0 + \hat{\Delta y})$ in FP64 (restoring exact bounds and zero prices), evaluate FP64 KKT error $\mathrm{err} = \max(\mathrm{pr\_rel}, \mathrm{du\_rel}, \mathrm{gap\_rel})$, update best iterate $(x_{\mathrm{best}}, y_{\mathrm{best}})$, set $\mathrm{it}_{\mathrm{seen}} \leftarrow \mathrm{it}$, and \textbf{return} $(x_{\mathrm{best}}, y_{\mathrm{best}})$ if $\mathrm{err} \le \varepsilon$ or limit/non-finite.
+
+  \item \textbf{Adaptive diagonal-metric update (if $\mathrm{restart}$):}
+  \begin{enumerate}\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
+    \item \emph{FP64 fallback check (\texttt{mixed} only):} append $(\mathrm{err}_{\mathrm{best}}, \rho_{\mathrm{first}})$ to a 10-restart ring; if $>10$ entries, $\mathrm{err}_{\mathrm{best}} < 10^{-3}$, $\mathrm{err}_{\mathrm{best}} > 0.5\,\mathrm{err}_{t-10}$, and $\rho_{\mathrm{first}} < 0.5\,\rho_{\mathrm{first},t-10}$, flag FP64 switch.
+    \item \emph{Summable log-increment cap:} let $t_{\mathrm{cur}} = t + 1$ (1-based restart index); set $\Delta_{\max} = 700$ if $t_{\mathrm{cur}} \le t_{\mathrm{settle}}$ else $3 / (t_{\mathrm{cur}} - t_{\mathrm{settle}})^{1.5}$.
+    \item \emph{Diagonal coordinate shapes:} with $X_j = |\hat{\Delta x}_j|/d_{c,j}$, $Y_i = |\hat{\Delta y}_i|/d_{r,i}$, weighted means $\bar{m}_x = \max\bigl((\sum_j c_{1,j} X_j^2)/(\sum_j c_{1,j}),\, 10^{-300}\bigr)$, $\bar{m}_y = \max\bigl((\sum_i r_{1,i} Y_i^2)/(\sum_i r_{1,i}),\, 10^{-300}\bigr)$, and $g_{\mathrm{cur}} = 0$ if $t=0$ else $g$:
+    \[
+      E_j \leftarrow g_{\mathrm{cur}} E_j + (1 - g_{\mathrm{cur}}) \frac{X_j^2}{\bar{m}_x}, \quad
+      u_j \leftarrow \mathrm{clip}\!\left(\mathrm{clip}\!\left(E_j^{\beta/2}, \kappa^{-1}, \kappa\right),\, u_j e^{-\Delta_{\max}},\, u_j e^{\Delta_{\max}}\right),
+    \]
+    and identically for $G_i, s_i$ using $Y_i^2/\bar{m}_y$.
+    \item \emph{Scalar primal weight (leaky PI):} compute $\mathrm{num} = \sum_i (B_0 u)_i Y_i^2 / s_i$ and $\mathrm{den} = \sum_j (B_0^\top s)_j X_j^2 / u_j$. If $\mathrm{num}, \mathrm{den} > 10^{-32}$:
+    \begin{align*}
+      e &= \tfrac{1}{2}\ln(\mathrm{num}/\mathrm{den}) - \ln\omega, \qquad
+      e_s \leftarrow 0.3\,e_s + e, \qquad
+      d = 0.99\,e + 0.01\,e_s, \\
+      \omega &\leftarrow \mathrm{clip}\!\left(\omega \exp(\mathrm{clip}(d, -\Delta_{\max}, \Delta_{\max})),\, 10^{-5}\omega_0,\, 10^5\omega_0\right).
+    \end{align*}
+    \item If FP64 switch was flagged, switch permanently to FP64. Recompute $(\tau, \sigma) \leftarrow \mathrm{Steps}(u, \omega s)$, set $(x_0, y_0) \leftarrow (x, y)$, $t \leftarrow t+1$, and go to Step~3.
+  \end{enumerate}
+  Otherwise set $\rho_{\mathrm{prev}} \leftarrow \rho$ and repeat Step~4.
+\end{enumerate}
+\end{minipage}%
+}
+\caption{Pseudocode for the frozen \texttt{MW-PDHG} solver (\texttt{mw\_pdhg.py}, SHA-256 \texttt{a4e5c0d7\ldots}) in its default \texttt{--mode diag --ctl pid} configuration.}
+\label{alg:mw_pdhg}
+\end{figure}

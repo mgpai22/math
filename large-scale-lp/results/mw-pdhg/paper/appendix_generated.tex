@@ -1,0 +1,246 @@
+\appendix
+\section{Complete Per-Instance A100 80GB Results Across All 56 Public LPs}
+\label{app:per_instance}
+Tables~\ref{tab:app_a100_1e6} and~\ref{tab:app_a100_1e8} report total wall-clock times (presolve, setup, solve, and postsolve, excluding MPS read) and independent judge status for every solver on all 56 public LPs at tolerances $10^{-6}$ and $10^{-8}$.
+The accompanying evidence files separate the first-order runs from the additional barrier runs.
+
+\begin{table}[ht!]
+\centering
+\caption{Complete per-instance NVIDIA A100 80GB total times (seconds) across all 56 public LPs at tolerance $10^{-6}$. Splits (Sp.): S = Seen 7, I = Initial held-out 12, P = Prototype/partitioner 10, C = Clean unseen 27. Unmarked times pass \emph{either} KKT ($\le 10^{-6}$); $^{\mathrm{p}}$ passes primal-only but fails either KKT; $^{*}$ claimed optimal but fails both KKT and primal-only; \textsc{err} = numerical error; \textsc{tl} = time or process limit ($300\text{ s}$ for $<5\text{M}$ nnz, $600\text{ s}$ for $\ge 5\text{M}$ nnz). \textbf{Bold} marks the fastest solver passing either KKT per row.}
+\label{tab:app_a100_1e6}
+\tiny
+\setlength{\tabcolsep}{2.4pt}
+\renewcommand{\arraystretch}{0.86}
+\begin{tabular}{@{}lcrrrrrrrrr@{}}
+\toprule
+LP & Sp. & nnz & \shortstack{MW\\\texttt{diag64}} & \shortstack{MW\\\texttt{mixed}} & \shortstack{MW\\\texttt{scal64}} & \texttt{cuOpt} & \texttt{cuPDLPx} & \shortstack{HPR\\PSLP} & \shortstack{HPR\\def.} & \shortstack{\texttt{cuOpt}\\Bar.} \\
+\midrule
+\texttt{288\_22\_8} & S & 93.25M & 60.21 & \textbf{44.32} & \textsc{tl} & \textsc{tl} & 312.1$^{*}$ & \textsc{tl} & 585.9$^{\mathrm{p}}$ & \textsc{tl} \\
+\texttt{fome13} & S & 285k & 1.36 & 1.30 & 2.42 & 1.47 & 1.32 & \textbf{1.30} & 0.92$^{\mathrm{p}}$ & 6.65$^{*}$ \\
+\texttt{irish-electricity} & S & 523k & \textsc{tl} & \textsc{tl} & \textsc{tl} & 3.76$^{\mathrm{p}}$ & 2.53$^{\mathrm{p}}$ & 5.83$^{\mathrm{p}}$ & 2.09$^{*}$ & 2.04$^{*}$ \\
+\texttt{nug20} & S & 305k & 0.81 & 0.76 & 1.31 & 1.31 & \textbf{0.70} & 0.87 & 0.67$^{*}$ & 4.98$^{*}$ \\
+\texttt{savsched1} & S & 1.77M & 0.93 & 0.94 & 0.94 & \textbf{0.93} & 0.65$^{\mathrm{p}}$ & 1.34 & 0.97$^{*}$ & 4.82$^{*}$ \\
+\texttt{stormG2\_1000} & S & 3.34M & 1.65 & \textbf{1.60} & 6.79 & 4.27 & 4.15 & 3.79 & 2.85$^{\mathrm{p}}$ & \textsc{tl} \\
+\texttt{woodlands09} & S & 2.65M & 1.08 & \textbf{1.07} & 1.21 & 1.07$^{\mathrm{p}}$ & 0.70$^{\mathrm{p}}$ & 1.33 & 0.98$^{\mathrm{p}}$ & 4.42$^{\mathrm{p}}$ \\
+\midrule
+\texttt{chromaticindex1024-7} & I & 270k & 0.64 & 0.64 & 0.59 & 0.53 & \textbf{0.42} & 0.61 & 5.65 & 1.53 \\
+\texttt{cont11} & I & 400k & 8.68 & \textbf{7.85} & 189.2 & 222.5 & 124.0 & 51.62 & 32.20$^{*}$ & 1.37$^{\mathrm{p}}$ \\
+\texttt{cont1\_l} & I & 5.75M & \textsc{tl} & \textsc{tl} & \textsc{tl} & \textsc{tl} & \textsc{tl} & \textsc{tl} & 197.7$^{*}$ & 29.96$^{\mathrm{p}}$ \\
+\texttt{dlr1} & I & 18.37M & 18.46 & \textbf{14.12} & 139.4 & 21.17$^{\mathrm{p}}$ & 19.18$^{*}$ & 11.67$^{*}$ & 11.45$^{*}$ & 270.0$^{*}$ \\
+\texttt{L1\_sixm250obs} & I & 4.28M & 3.75 & \textbf{3.06} & 16.57 & 4.32 & 4.19 & 3.62 & 2.02$^{\mathrm{p}}$ & \textsc{tl} \\
+\texttt{netlarge1} & I & 16.00M & 8.85 & \textbf{7.39} & 30.25 & 20.29 & 17.26$^{\mathrm{p}}$ & 15.12 & 9.84$^{\mathrm{p}}$ & 67.19$^{*}$ \\
+\texttt{netlarge6} & I & 30.00M & 21.66 & 18.51 & 187.3 & 129.1 & 109.1$^{\mathrm{p}}$ & 30.30 & \textbf{17.18} & 55.94$^{*}$ \\
+\texttt{pds-100} & I & 1.09M & 1.36 & \textbf{1.22} & 2.01 & 2.65$^{\mathrm{p}}$ & 1.93$^{\mathrm{p}}$ & 2.13 & 2.32$^{\mathrm{p}}$ & 10.41$^{*}$ \\
+\texttt{rail2586} & I & 8.01M & 3.21 & \textbf{2.95} & 32.00 & 33.59 & 37.42 & 6.86 & 4.80$^{\mathrm{p}}$ & 4.17$^{*}$ \\
+\texttt{rail4284} & I & 11.28M & 3.31 & \textbf{3.13} & 31.91 & 70.26 & 32.64 & 8.82 & 5.66$^{\mathrm{p}}$ & 6.14$^{*}$ \\
+\texttt{s100} & I & 1.78M & 2.32 & \textbf{2.05} & 121.2 & 6.75 & 7.21$^{\mathrm{p}}$ & 3.80 & 3.97$^{\mathrm{p}}$ & 3.35 \\
+\texttt{s82} & I & 7.02M & 5.12 & \textbf{4.44} & \textsc{tl} & 77.45 & 127.8 & 14.82 & 13.03$^{\mathrm{p}}$ & 29.20 \\
+\midrule
+\texttt{cont1} & P & 400k & 29.10 & 36.94 & 39.05 & 12.50 & 11.96 & 7.31 & 5.40 & \textbf{2.45} \\
+\texttt{datt256\_lp} & P & 1.50M & \textbf{0.80} & 0.80 & 0.83 & 0.83 & 0.56$^{\mathrm{p}}$ & 1.02 & 0.85$^{\mathrm{p}}$ & 1.42$^{\mathrm{p}}$ \\
+\texttt{ex10} & P & 1.16M & 0.72 & 0.74 & 0.72 & 0.69 & \textbf{0.51} & 0.78 & 0.58$^{\mathrm{p}}$ & 4.90 \\
+\texttt{graph40-40} & P & 1.26M & 0.79 & 0.79 & 0.85 & 0.70 & \textbf{0.46} & 1.01 & 0.48$^{\mathrm{p}}$ & 1.37 \\
+\texttt{neos3} & P & 1.54M & 0.88 & 0.85 & 0.90 & 0.76 & 1.01 & 1.04 & \textbf{0.53} & 1.78 \\
+\texttt{nug08-3rd} & P & 139k & 0.55 & 0.55 & 0.55 & 0.56 & \textbf{0.36} & 0.48 & 0.45$^{*}$ & 3.89 \\
+\texttt{physiciansched3-3} & P & 1.06M & 1.47 & \textbf{1.35} & 244.7 & 2.70$^{*}$ & 1.35$^{\mathrm{p}}$ & 2.10$^{\mathrm{p}}$ & 2.29$^{\mathrm{p}}$ & 11.33$^{\mathrm{p}}$ \\
+\texttt{qap15} & P & 95k & 0.75 & 0.73 & 0.91 & 0.81 & \textbf{0.56} & 0.69 & 0.57$^{*}$ & 1.36$^{*}$ \\
+\texttt{rmine15} & P & 880k & 1.50 & \textbf{1.19} & 3.36 & 3.47 & 3.65 & 3.18 & 3.03 & 85.56$^{*}$ \\
+\texttt{supportcase10} & P & 555k & 1.11 & \textbf{1.01} & 3.25 & 2.27 & 1.43$^{\mathrm{p}}$ & 1.60$^{\mathrm{p}}$ & 1.93$^{\mathrm{p}}$ & 2.28 \\
+\midrule
+\texttt{a2864} & C & 20.08M & 3.16 & 3.09 & 6.22 & 2.71 & 1.63$^{\mathrm{p}}$ & \textbf{2.41} & 1.29$^{\mathrm{p}}$ & 2.95 \\
+\texttt{bdry2} & C & 1.50M & \textsc{tl} & \textsc{tl} & \textsc{tl} & \textsc{tl} & \textsc{tl} & \textsc{tl} & \textsc{tl} & \textbf{13.02} \\
+\texttt{degme} & C & 8.13M & 5.12 & \textbf{4.56} & 26.68 & 14.69 & 14.18 & 12.54 & 9.90 & 11.73$^{*}$ \\
+\texttt{dlr2} & C & 78.09M & \textbf{49.75} & 96.84 & \textsc{tl} & 54.83$^{*}$ & 283.8$^{*}$ & 87.61$^{*}$ & 74.98$^{*}$ & \textsc{tl} \\
+\texttt{Dual2\_5000} & C & 93.00M & 33.35 & \textbf{30.72} & \textsc{tl} & 73.43 & 84.46$^{\mathrm{p}}$ & 80.05 & 49.97 & 427.7 \\
+\texttt{fhnw-binschedule1} & C & 8.61M & 2.57 & \textbf{2.41} & 147.4 & 83.20 & 127.9 & 45.73 & 69.73 & 176.6 \\
+\texttt{L1\_sixm1000obs} & C & 14.26M & 18.25 & \textbf{14.08} & 169.6 & 30.64 & 39.25 & 15.10 & 7.85$^{\mathrm{p}}$ & \textsc{err} \\
+\texttt{L2CTA3D} & C & 30.00M & 6.47 & 6.14 & 7.18 & 11.37 & 8.35 & 15.18 & \textbf{4.87} & 233.6$^{*}$ \\
+\texttt{Linf\_520c} & C & 566k & 94.56 & \textsc{tl} & \textsc{tl} & 1.90 & \textbf{0.90} & \textsc{tl} & 6.70$^{\mathrm{p}}$ & \textsc{tl} \\
+\texttt{neos} & C & 1.05M & 2.50 & \textbf{1.76} & 26.30 & 16.42$^{*}$ & 26.34$^{*}$ & 12.61$^{\mathrm{p}}$ & 12.17$^{*}$ & \textsc{tl} \\
+\texttt{neos-3025225} & C & 9.36M & 3.43 & \textbf{2.21} & 6.09 & 4.66 & 4.42 & 4.52 & 3.78 & 9.94 \\
+\texttt{neos-5052403-cygnet} & C & 4.90M & 1.37 & \textbf{1.29} & 4.12 & 3.73 & 2.02$^{\mathrm{p}}$ & 2.62 & 2.29$^{\mathrm{p}}$ & 4.13$^{\mathrm{p}}$ \\
+\texttt{neos-5251015} & C & 1.96M & \textbf{0.97} & 0.97 & 1.51 & 1.15 & 0.57$^{\mathrm{p}}$ & 1.31 & 0.92$^{\mathrm{p}}$ & \textsc{err} \\
+\texttt{ns1687037} & C & 1.41M & \textsc{tl} & \textsc{tl} & \textsc{tl} & 4.23 & 2.01$^{\mathrm{p}}$ & \textbf{1.17} & 1.80 & 167.2$^{\mathrm{p}}$ \\
+\texttt{ns1688926} & C & 1.71M & \textsc{tl} & \textsc{tl} & \textsc{tl} & \textsc{tl} & \textsc{tl} & \textsc{tl} & 144.8$^{*}$ & 2.21$^{*}$ \\
+\texttt{Primal2\_1000} & C & 5.50M & 3.08 & \textbf{2.79} & 7.72 & 8.98 & 7.46$^{\mathrm{p}}$ & 7.46 & 6.49$^{\mathrm{p}}$ & \textsc{tl} \\
+\texttt{rail02} & C & 756k & 5.68 & \textbf{4.84} & 18.87 & 18.49$^{\mathrm{p}}$ & 15.28 & 10.47 & 7.37$^{*}$ & 11.87$^{*}$ \\
+\texttt{s250r10} & C & 1.32M & 1.25 & \textbf{1.13} & 12.48 & 3.42 & 4.15 & 3.12 & 3.00$^{\mathrm{p}}$ & 2.50$^{*}$ \\
+\texttt{scpm1} & C & 6.25M & 3.31 & 3.03 & 15.60 & 14.61 & 4.41$^{\mathrm{p}}$ & 4.66 & \textbf{2.91} & 4.41$^{*}$ \\
+\texttt{set-cover-model} & C & 20.44M & 19.03 & 17.18 & 198.5 & 278.3 & 28.73 & 11.27 & \textbf{7.35} & 17.44$^{*}$ \\
+\texttt{shs1023} & C & 1.04M & 3.82 & \textbf{3.45} & 148.7 & 150.8 & 53.77$^{\mathrm{p}}$ & 8.39 & 9.99$^{\mathrm{p}}$ & \textsc{err} \\
+\texttt{square41} & C & 13.57M & 1.22 & \textbf{1.12} & 10.78 & 70.86 & 29.49$^{*}$ & 17.07 & 14.39$^{\mathrm{p}}$ & 6.78 \\
+\texttt{stat96v2} & C & 2.85M & 4.62 & \textbf{4.05} & 25.11 & 19.07 & 18.39$^{\mathrm{p}}$ & 131.9 & 7.06$^{*}$ & \textsc{tl} \\
+\texttt{stp3d} & C & 662k & 1.28 & \textbf{1.20} & 6.04 & 6.59 & 4.53$^{\mathrm{p}}$ & 2.12 & 2.05$^{\mathrm{p}}$ & 6.09$^{*}$ \\
+\texttt{thk\_48} & C & 27.80M & 22.61 & \textbf{16.85} & 71.40 & 130.1 & 127.6 & 51.68 & 34.22$^{\mathrm{p}}$ & \textsc{tl} \\
+\texttt{thk\_63} & C & 21.59M & 8.95 & \textbf{8.04} & 16.14 & 30.91 & 28.64$^{\mathrm{p}}$ & 31.65 & 12.80$^{\mathrm{p}}$ & \textsc{tl} \\
+\texttt{tpl-tub-ws1617} & C & 4.72M & 3.63 & \textbf{3.35} & 28.60 & 7.23 & 7.71$^{\mathrm{p}}$ & 7.47 & 5.25$^{\mathrm{p}}$ & 12.67$^{*}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[p]
+\centering
+\caption{Complete per-instance NVIDIA A100 80GB total times (seconds) across all 56 public LPs at tolerance $10^{-8}$ (\texttt{HPR default} was run at $10^{-6}$ only). For this tolerance \textsc{tl} also includes configurations skipped after the looser run failed. Other markers follow Table~\ref{tab:app_a100_1e6}. \textbf{Bold} marks the fastest solver passing either KKT per row.}
+\label{tab:app_a100_1e8}
+\tiny
+\setlength{\tabcolsep}{3.0pt}
+\renewcommand{\arraystretch}{0.96}
+\begin{tabular}{@{}lcrrrrrrr@{}}
+\toprule
+LP & Sp. & nnz & \shortstack{MW\\\texttt{diag64}} & \shortstack{MW\\\texttt{mixed}} & \shortstack{MW\\\texttt{scal64}} & \texttt{cuOpt} & \texttt{cuPDLPx} & \shortstack{HPR\\PSLP} \\
+\midrule
+\texttt{288\_22\_8} & S & 93.25M & 100.7 & \textbf{71.00} & \textsc{tl} & \textsc{tl} & \textsc{tl} & \textsc{tl} \\
+\texttt{fome13} & S & 285k & 2.46 & \textbf{2.03} & 4.35 & 4.24 & 2.35 & 1.47$^{*}$ \\
+\texttt{irish-electricity} & S & 523k & \textsc{tl} & \textsc{tl} & \textsc{tl} & 15.98$^{\mathrm{p}}$ & 13.94$^{\mathrm{p}}$ & 10.00$^{\mathrm{p}}$ \\
+\texttt{nug20} & S & 305k & 1.35 & 1.17 & 3.11 & 2.71 & \textbf{1.06} & 2.16 \\
+\texttt{savsched1} & S & 1.77M & 0.95 & 0.96 & 0.95 & 0.96 & \textbf{0.70} & 1.41 \\
+\texttt{stormG2\_1000} & S & 3.34M & 1.75 & \textbf{1.67} & 11.14 & 5.46 & 5.97 & 4.70 \\
+\texttt{woodlands09} & S & 2.65M & 1.11 & \textbf{1.09} & 1.31 & 1.17$^{\mathrm{p}}$ & 0.80$^{\mathrm{p}}$ & 1.38 \\
+\midrule
+\texttt{chromaticindex1024-7} & I & 270k & 0.64 & 0.65 & 0.60 & 0.56 & \textbf{0.45} & 0.59 \\
+\texttt{cont11} & I & 400k & 9.34 & \textbf{9.01} & 286.6 & \textsc{tl} & \textsc{tl} & 279.9 \\
+\texttt{cont1\_l} & I & 5.75M & \textsc{tl} & \textsc{tl} & \textsc{tl} & \textsc{tl} & \textsc{tl} & \textsc{tl} \\
+\texttt{dlr1} & I & 18.37M & 21.06 & \textbf{16.82} & \textsc{tl} & 73.15$^{*}$ & 126.6$^{*}$ & 16.36$^{*}$ \\
+\texttt{L1\_sixm250obs} & I & 4.28M & 3.76 & \textbf{3.09} & 16.72 & 4.41 & 4.34 & 3.64 \\
+\texttt{netlarge1} & I & 16.00M & 9.02 & \textbf{7.50} & 33.62 & 26.98 & 21.51$^{\mathrm{p}}$ & 15.18 \\
+\texttt{netlarge6} & I & 30.00M & 22.37 & \textbf{19.05} & 202.4 & 143.7 & 116.9$^{\mathrm{p}}$ & 34.38 \\
+\texttt{pds-100} & I & 1.09M & 1.44 & \textbf{1.28} & 2.43 & 3.05 & 2.28 & 2.27 \\
+\texttt{rail2586} & I & 8.01M & 6.00 & \textbf{5.28} & 88.75 & 111.7 & 110.5 & 11.74 \\
+\texttt{rail4284} & I & 11.28M & 8.68 & \textbf{7.76} & 225.6 & 228.7 & 159.8 & 17.54 \\
+\texttt{s100} & I & 1.78M & 2.80 & \textbf{2.43} & 172.3 & 14.48 & 12.02$^{\mathrm{p}}$ & 6.18 \\
+\texttt{s82} & I & 7.02M & 5.45 & \textbf{4.67} & \textsc{tl} & 85.53 & 140.2 & 15.56 \\
+\midrule
+\texttt{cont1} & P & 400k & 33.17 & 38.99 & 51.29 & 18.13 & 14.19 & \textbf{9.17} \\
+\texttt{datt256\_lp} & P & 1.50M & 0.81 & 0.81 & 0.86 & 0.95 & \textbf{0.60} & 1.05 \\
+\texttt{ex10} & P & 1.16M & 0.75 & 0.76 & \textbf{0.74} & 0.77 & 0.55$^{\mathrm{p}}$ & 0.81 \\
+\texttt{graph40-40} & P & 1.26M & 0.81 & 0.81 & 0.90 & 0.71 & \textbf{0.51} & 1.07 \\
+\texttt{neos3} & P & 1.54M & 0.89 & 0.87 & 0.95 & \textbf{0.80} & 1.03 & 1.08 \\
+\texttt{nug08-3rd} & P & 139k & 0.55 & 0.55 & 0.55 & 0.50 & \textbf{0.38} & 0.49 \\
+\texttt{physiciansched3-3} & P & 1.06M & 1.52 & \textbf{1.39} & 252.0 & 5.02$^{\mathrm{p}}$ & 3.46$^{\mathrm{p}}$ & 2.78$^{\mathrm{p}}$ \\
+\texttt{qap15} & P & 95k & 0.89 & \textbf{0.85} & 1.16 & 1.56 & 1.01 & 1.15 \\
+\texttt{rmine15} & P & 880k & 1.60 & \textbf{1.25} & 3.85 & 5.25 & 4.95 & 4.59 \\
+\texttt{supportcase10} & P & 555k & 1.25 & \textbf{1.11} & 4.01 & 2.77 & 1.57$^{\mathrm{p}}$ & 1.84 \\
+\midrule
+\texttt{a2864} & C & 20.08M & 3.35 & 3.27 & 7.24 & 2.66 & 1.88$^{\mathrm{p}}$ & \textbf{2.43} \\
+\texttt{bdry2} & C & 1.50M & \textsc{tl} & \textsc{tl} & \textsc{tl} & \textsc{tl} & \textsc{tl} & \textsc{tl} \\
+\texttt{degme} & C & 8.13M & 11.27 & \textbf{9.67} & 132.5 & 45.71 & 41.79 & 22.34 \\
+\texttt{dlr2} & C & 78.09M & \textsc{tl} & \textsc{tl} & \textsc{tl} & \textsc{tl} & \textsc{tl} & 321.1$^{*}$ \\
+\texttt{Dual2\_5000} & C & 93.00M & \textbf{34.08} & \textsc{tl} & \textsc{tl} & 75.90 & 93.11$^{\mathrm{p}}$ & 108.9 \\
+\texttt{fhnw-binschedule1} & C & 8.61M & 2.74 & \textbf{2.55} & 167.9 & 90.39 & 138.0 & 50.82 \\
+\texttt{L1\_sixm1000obs} & C & 14.26M & 18.28 & \textbf{14.13} & 170.6 & 31.81 & 39.97 & 14.79 \\
+\texttt{L2CTA3D} & C & 30.00M & 10.07 & \textbf{8.46} & 15.50 & 50.74 & 28.46 & 17.70 \\
+\texttt{Linf\_520c} & C & 566k & \textsc{tl} & \textsc{tl} & \textsc{tl} & \textbf{9.25} & 1.79$^{*}$ & \textsc{tl} \\
+\texttt{neos} & C & 1.05M & 2.65 & \textbf{1.84} & 32.52 & 22.54$^{*}$ & 32.89 & 13.86$^{*}$ \\
+\texttt{neos-3025225} & C & 9.36M & 3.48 & \textbf{2.26} & 6.32 & 4.65 & 4.54 & 4.41 \\
+\texttt{neos-5052403-cygnet} & C & 4.90M & 1.55 & \textbf{1.42} & 5.41 & 6.07 & 2.72$^{\mathrm{p}}$ & 3.57 \\
+\texttt{neos-5251015} & C & 1.96M & 0.99 & 0.99 & 1.71 & 1.16 & \textbf{0.64} & 1.32 \\
+\texttt{ns1687037} & C & 1.41M & \textsc{tl} & \textsc{tl} & \textsc{tl} & 13.65 & 4.84$^{*}$ & \textbf{6.36} \\
+\texttt{ns1688926} & C & 1.71M & \textsc{tl} & \textsc{tl} & \textsc{tl} & \textsc{tl} & \textsc{tl} & \textsc{tl} \\
+\texttt{Primal2\_1000} & C & 5.50M & 3.13$^{\mathrm{p}}$ & 2.83$^{\mathrm{p}}$ & 8.08$^{\mathrm{p}}$ & 13.02$^{\mathrm{p}}$ & 14.49$^{\mathrm{p}}$ & 8.25$^{\mathrm{p}}$ \\
+\texttt{rail02} & C & 756k & 12.55 & \textbf{8.25} & 31.36 & 25.12 & 16.86$^{\mathrm{p}}$ & 14.04 \\
+\texttt{s250r10} & C & 1.32M & 1.31 & \textbf{1.17} & 14.53 & 8.04 & 5.48 & 4.05 \\
+\texttt{scpm1} & C & 6.25M & 14.56 & 12.70 & 142.4 & 105.1 & 10.87$^{\mathrm{p}}$ & \textbf{9.99} \\
+\texttt{set-cover-model} & C & 20.44M & 74.23 & 77.12 & \textsc{tl} & \textsc{tl} & 189.2 & \textbf{24.95} \\
+\texttt{shs1023} & C & 1.04M & \textsc{tl} & \textsc{tl} & \textsc{tl} & 173.7 & 87.30$^{\mathrm{p}}$ & \textbf{12.64} \\
+\texttt{square41} & C & 13.57M & 1.29 & \textbf{1.18} & 12.78 & 104.8 & 33.46$^{\mathrm{p}}$ & 22.51 \\
+\texttt{stat96v2} & C & 2.85M & \textsc{tl} & \textbf{35.12} & \textsc{tl} & \textsc{tl} & \textsc{tl} & 127.9 \\
+\texttt{stp3d} & C & 662k & 1.42 & \textbf{1.32} & 9.21 & 13.79 & 9.22 & 3.52 \\
+\texttt{thk\_48} & C & 27.80M & 56.42 & \textbf{37.25} & 408.1 & 510.8 & 400.3$^{\mathrm{p}}$ & 99.51 \\
+\texttt{thk\_63} & C & 21.59M & 9.28 & \textbf{8.25} & 17.47 & 35.47 & 32.77 & 32.45 \\
+\texttt{tpl-tub-ws1617} & C & 4.72M & 3.92 & \textbf{3.61} & 48.06 & 8.58 & 9.39$^{\mathrm{p}}$ & 9.72 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\clearpage
+\section{Hyperparameter Sensitivity on Development LPs}
+\label{app:hyperparams}
+All frozen defaults ($\beta = 0.75$, $\kappa = 100$, $g = 0.7$, leaky PI controller) were selected strictly on the 7 seen development LPs prior to freezing the solver files by SHA-256.
+Table~\ref{tab:app_s1} reports the geometric-mean iteration counts (across \texttt{--check} $\in \{80, 100, 125\}$) on the five smaller seen LPs (\texttt{s1.tsv}), and Table~\ref{tab:app_s7} reports the corresponding sensitivity on \texttt{288\_22\_8} (\texttt{s7.tsv}).
+Across the nine diagonal FP64 settings shown, mean iterations range from $2{,}903$ to $3{,}789$ at $10^{-6}$ and from $4{,}812$ to $6{,}355$ at $10^{-8}$. The table also includes a scalar baseline and one mixed-precision setting.
+
+\begin{table}[h]
+\centering
+\caption{Hyperparameter sensitivity on the five smaller seen development LPs (\texttt{s1.tsv}): geometric-mean iterations to $10^{-6}$ across \texttt{--check} $\in \{80, 100, 125\}$, plus overall geometric mean at $10^{-6}$ and $10^{-8}$. Asterisk ($^*$) denotes one or more runs hitting the 12\,s sweep cap (counted double).}
+\label{tab:app_s1}
+\footnotesize
+\setlength{\tabcolsep}{4.2pt}
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+Configuration & \texttt{fome13} & \texttt{nug20} & \texttt{savsched1} & \texttt{woodlands09} & \texttt{stormG2\_1000} & Mean $10^{-6}$ & Mean $10^{-8}$ \\
+\midrule
+\texttt{scalar} & 47,800 & 27,020 & 660 & 2,193 & 55,890$^*$ & 10,090 & 17,420 \\
+$\beta=0.50,\; \kappa=10^2$ & 27,760 & 10,120 & 531 & 1,054 & 3,635 & 3,560 & 6,246 \\
+$\beta=0.50,\; \kappa=10^3$ & 27,700 & 10,370 & 654 & 1,129 & 3,681 & 3,789 & 6,348 \\
+$\beta=0.50,\; \kappa=10^4$ & 34,320 & 9,317 & 585 & 1,189 & 3,408 & 3,766 & 6,355 \\
+\textbf{$\beta=0.75,\; \kappa=10^2$ (frozen)} & 22,200 & 9,151 & 531 & 952 & 2,173 & \textbf{2,950} & \textbf{4,812} \\
+$\beta=0.75,\; \kappa=10^3$ & 15,450 & 9,136 & 594 & 1,160 & 2,119 & 2,903 & 5,090 \\
+$\beta=0.75,\; \kappa=10^4$ & 24,230 & 8,888 & 621 & 1,446 & 2,251 & 3,372 & 5,186 \\
+$\beta=1.00,\; \kappa=10^2$ & 31,250 & 8,776 & 608 & 1,088 & 1,692 & 3,144 & 4,830 \\
+$\beta=1.00,\; \kappa=10^3$ & 17,810 & 9,057 & 577 & 1,330 & 1,715 & 2,920 & 5,058 \\
+$\beta=1.00,\; \kappa=10^4$ & 27,380 & 9,466 & 734 & 1,629 & 1,859 & 3,566 & 5,509 \\
+$\beta=0.75,\; \kappa=10^2$, \texttt{mix} & 32,960 & 8,871 & 531 & 1,419 & 2,771 & 3,607 & 5,991 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[h]
+\centering
+\caption{Sensitivity on \texttt{288\_22\_8} (\texttt{s7.tsv}): iterations to $10^{-6}$ / $10^{-8}$ for \texttt{--check 100} and \texttt{--check 125}.}
+\label{tab:app_s7}
+\footnotesize
+\setlength{\tabcolsep}{6pt}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Configuration & \texttt{--check 100} ($10^{-6}$ / $10^{-8}$) & \texttt{--check 125} ($10^{-6}$ / $10^{-8}$) \\
+\midrule
+\textbf{$\beta=0.75,\; \kappa=10^2$ (frozen)} & \textbf{20,800} / 40,000 & \textbf{26,250} / \textbf{35,250} \\
+$\beta=1.00,\; \kappa=10^3$, residual weight $1$ & 24,100 / 35,500 & 34,875 / 45,875 \\
+$\beta=1.00,\; \kappa=10^3$, residual weight $0.1$ & 28,500 / 41,100 & 32,250 / 40,750 \\
+$\beta=1.00,\; \kappa=10^4$, residual weight $1$ & 31,000 / 39,300 & not run \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Iteration-Count Cross-Check Against Published Mittelmann B200 Logs}
+\label{app:mittelmann_crosscheck}
+Table~\ref{tab:app_mittelmann_summary} compares iteration counts at $10^{-6}$ on all shared solved \texttt{LPfeas} instances between our A100 runs (\texttt{cuPDLPx 0.4.1}, \texttt{HPR-LP-C} commit \texttt{79dbaa3f}) and Mittelmann's published B200 logs (\texttt{cuPDLPx 0.3.0}, \texttt{HPR-LP-C 0.1.4})~\cite{mittelmann2026lpfeas}.
+Table~\ref{tab:app_mittelmann_div} lists the four largest iteration-count divergences per solver.
+
+\begin{table}[ht!]
+\centering
+\caption{Iteration-count agreement at $10^{-6}$ between our A100 runs and published Mittelmann B200 logs across shared solved \texttt{LPfeas} instances.}
+\label{tab:app_mittelmann_summary}
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+Solver (A100 vs Published) & Shared & Exact match & Within 5\% & $>1.5\times$ diff. \\
+\midrule
+\texttt{cuPDLPx} (0.4.1 vs 0.3.0) & 46 & 14 & 16 & 21 \\
+\texttt{HPR default} (\texttt{79dbaa3f} vs 0.1.4) & 48 & 8 & 16 & 15 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[ht!]
+\centering
+\caption{Four largest iteration-count divergences between A100 runs and published Mittelmann B200 logs at $10^{-6}$.}
+\label{tab:app_mittelmann_div}
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}llrrr@{}}
+\toprule
+Solver Comparison & LP & A100 iters & Published iters & Ratio (A100/Pub) \\
+\midrule
+\texttt{cuPDLPx} 0.4.1 vs 0.3.0 & \texttt{physiciansched3-3} & 37,800 & 974,800 & 0.04$\times$ \\
+\texttt{cuPDLPx} 0.4.1 vs 0.3.0 & \texttt{s100} & 78,200 & 1,318,200 & 0.06$\times$ \\
+\texttt{cuPDLPx} 0.4.1 vs 0.3.0 & \texttt{s82} & 430,200 & 5,755,400 & 0.07$\times$ \\
+\texttt{cuPDLPx} 0.4.1 vs 0.3.0 & \texttt{set-cover-model} & 47,000 & 458,800 & 0.10$\times$ \\
+\texttt{HPR default} \texttt{79dbaa3f} vs 0.1.4 & \texttt{Linf\_520c} & 233,250 & 19,650 & 11.87$\times$ \\
+\texttt{HPR default} \texttt{79dbaa3f} vs 0.1.4 & \texttt{scpm1} & 70,500 & 11,000 & 6.41$\times$ \\
+\texttt{HPR default} \texttt{79dbaa3f} vs 0.1.4 & \texttt{cont11} & 2,963,400 & 564,000 & 5.25$\times$ \\
+\texttt{HPR default} \texttt{79dbaa3f} vs 0.1.4 & \texttt{square41} & 854,400 & 196,200 & 4.35$\times$ \\
+\bottomrule
+\end{tabular}
+\end{table}
