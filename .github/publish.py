@@ -38,7 +38,7 @@ RENAME = {
 FIELDS = ["id", "project", "parent", "title", "subtitle", "date", "authors", "subject", "keywords",
           "question", "summary", "abstract", "result", "headline", "problem", "problem_title",
           "problem_author", "location", "review", "formalized", "excluded", "license", "paper",
-          "source", "figure", "figure_alt", "lean", "theorem", "audit", "review_notes", "examples",
+          "source", "figure", "figure_alt", "card", "lean", "theorem", "audit", "review_notes", "examples",
           "toolchain", "mathlib", "folder", "doi"]
 LINKS = ("source", "lean", "audit", "review_notes")
 BUCKET = "shishirpai-media"
@@ -181,6 +181,10 @@ def main():
             entry["paper"] = upload(rid, pdf, "application/pdf")
             if "figure" in item:
                 entry["figure"] = upload(rid, folder / item["figure"], "image/svg+xml")
+            if "card" in item:
+                card = folder / item["card"]
+                ctype = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg"}[card.suffix.lower()]
+                entry["card"] = upload(rid, card, ctype)
             entry["source"] = str(tex.relative_to(folder))
             if "review_notes" not in entry and (folder / "REVIEW.md").exists():
                 entry["review_notes"] = "REVIEW.md"

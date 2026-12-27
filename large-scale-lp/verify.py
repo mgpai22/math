@@ -30,6 +30,8 @@ def evidence():
         for field in ('paper', 'source', 'lean', 'figure', 'review_notes', 'audit'):
             if not (result / item[field]).is_file():
                 raise SystemExit(f"{item['id']}: missing {item[field]}")
+        if 'card' in item and not (result / item['card']).is_file():
+            raise SystemExit(f"{item['id']}: missing {item['card']}")
         run(sys.executable, '-B', item['audit'], cwd=result)
 
 

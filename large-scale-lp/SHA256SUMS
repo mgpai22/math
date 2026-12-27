@@ -1,10 +1,11 @@
 dfc3c3f7a2c06b061113b96fd980de47b8448edcfc75c1cc28ac315dfdc3ceb8  ./.gitignore
 2ab8aed9f7300374780733c8d3b92e882a19eac2b38a369e569405c2a192bccf  ./README.md
-6f6255f68a0e644316d1a94965a25dec5052b0c02a1b69b397e4d87dc2befce1  ./catalog.json
+b7837f49d5818b349043355652ec3c65426472ee77be6b162b361d62fe53b2c8  ./catalog.json
 582a63f8f9c5128067b688778c1051cf1464c3ca9d57b9325025c051c29b774a  ./lean-toolchain
 e4639a31dc0cddf92b8e872b4fe8b905e48a7508a3131e1365055fe77dc31643  ./results/excert-lean/ASSETS.sha256
 db26477fe1a71079dd9accb9d78857186b3ef44b55be23ebc610772e5c2b76bc  ./results/excert-lean/README.md
 ea5633b26c454f8d577c542ec07797a73c90aaeca0f9fb37a7a42d5d503b1e97  ./results/excert-lean/REVIEW.md
+f2c5f6f0f3960c1a96daab5f4f812b66a3fa66c336983c3395cfb1c898e05b5f  ./results/excert-lean/card.png
 137405c1bc605373ec3a8854ea5c236df087509c2879e00cf9a193f41ffd0dde  ./results/excert-lean/cert_suite/lean_leap/sharded/ExcertShard.lean
 2faf0f6ec3014a0ae5c9772f24087e988fa50bda3dc5aa2453042073829cacab  ./results/excert-lean/cert_suite/lean_leap/sharded/check_shards.py
 0b2745488ffd638822268496e106355bc53a4ba29fc908dccd152fcf72128141  ./results/excert-lean/cert_suite/lean_leap/sharded/excert_shard.py
@@ -56,6 +57,7 @@ afdc65c5eabec4824487e510e1390a183349a171e707ff3d10ad3a0042649b9b  ./results/exce
 3cf7893bec3e6704005970efbffd67bf951f0dcda4389319f2bb1624ec02dd65  ./results/excert-lean/paper/references.tex
 a59bcd6901b207ce8e74840ad464717e4ff9826c001636f4aca0d269b8e3957f  ./results/mw-pdhg/README.md
 6e93cd8f4842f0afced4bd90762fa62bb2579cfb7073a7893e9f9c3d1dce43da  ./results/mw-pdhg/REVIEW.md
+687d6329aef3cd4feec99932bf549e09cd7bdc542ae5dc04e1f66301deca786f  ./results/mw-pdhg/card.png
 2cb785b2b3a72c838279f578a6a8a4dec70eb2d1da46d7c764f2c34b0c0b9408  ./results/mw-pdhg/evidence/README.md
 e00a07ccde0bb16ad43dfa1ebaed81aaefb46773714a5c1b524a5da9b1238064  ./results/mw-pdhg/evidence/check.py
 a42a5470efa2f5baf2e3ffbde2bb8af3ec34e5a9823e52ef155878f759b46015  ./results/mw-pdhg/evidence/data/barrier.json
@@ -190,4 +192,4 @@ d1a8f1b6b01582722a4f314c036429ddf5bc317f47c2c81af22f364bf4b999f0  ./results/mw-p
 c09bfb915e68c6f68e84d688d9a8747032eacceacf4d3bcae7093ed9b3335ada  ./results/mw-pdhg/paper/main.tex
 60807750c6a1d191968ac37825b907941ada6029fc41d6c9707caa43645fe50e  ./results/mw-pdhg/paper/paper.pdf
 ddd81b448967a7e4915c44294c6bcaacd240fb77860ed49198b4bb73d1411208  ./results/mw-pdhg/paper/references.tex
-56e2ca0e99c46552c550fae01439a93a160eaee3734408d94be55a75c3d90d15  ./verify.py
+ae067a77edfeb3e09b4ebe80b3fe1cadfe2b137f73696ae5fe3cb307d4d98445  ./verify.py
